@@ -32,7 +32,10 @@ class DynamixelRobotConfig:
         assert len(self.joint_ids) == len(self.joint_signs)
 
     def make_robot(
-        self, port: str = "/dev/ttyUSB0", start_joints: Optional[np.ndarray] = None, real: Optional[bool] = True
+        self,
+        port: str = "/dev/ttyUSB0",
+        start_joints: Optional[np.ndarray] = None,
+        real: Optional[bool] = True,
     ) -> DynamixelRobot:
         return DynamixelRobot(
             joint_ids=self.joint_ids,
@@ -110,31 +113,71 @@ PORT_CONFIG_MAP: Dict[str, DynamixelRobotConfig] = {
     # HRVIP UR
     "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FT8ISVJ0-if00-port0": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[0*np.pi/2, 2*np.pi/2, 4*np.pi/2, 2*np.pi/2, 2*np.pi/2, 1*np.pi/2, 0.0 ],
+        joint_offsets=[
+            0 * np.pi / 2,
+            2 * np.pi / 2,
+            4 * np.pi / 2,
+            2 * np.pi / 2,
+            2 * np.pi / 2,
+            1 * np.pi / 2,
+            0.0,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[18, -23],
     ),
     "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTA7NNQT-if00-port0": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[0*np.pi/2, 3*np.pi/2, 3*np.pi/2, 5*np.pi/2, 3*np.pi/2, 4*np.pi/2, 0.0 ],
+        joint_offsets=[
+            0 * np.pi / 2,
+            3 * np.pi / 2,
+            3 * np.pi / 2,
+            5 * np.pi / 2,
+            3 * np.pi / 2,
+            4 * np.pi / 2,
+            0.0,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[18, -23],
     ),
     "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTA2U2O1-if00-port0": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[2*np.pi/2, 3*np.pi/2, 3*np.pi/2, 2*np.pi/2, 0*np.pi/2, 3*np.pi/2, 0.0 ],
+        joint_offsets=[
+            2 * np.pi / 2,
+            3 * np.pi / 2,
+            3 * np.pi / 2,
+            2 * np.pi / 2,
+            0 * np.pi / 2,
+            3 * np.pi / 2,
+            0.0,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[148, 196],
     ),
     "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FT94VVSB-if00-port0": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[4*np.pi/2, 2*np.pi/2, 2*np.pi/2, 3*np.pi/2, 1*np.pi/2, 1*np.pi/2, 0.0 ],
+        joint_offsets=[
+            4 * np.pi / 2,
+            2 * np.pi / 2,
+            2 * np.pi / 2,
+            3 * np.pi / 2,
+            1 * np.pi / 2,
+            1 * np.pi / 2,
+            0.0,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[148, 196],
     ),
     "fake_port": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[4*np.pi/2, 2*np.pi/2, 2*np.pi/2, 3*np.pi/2, 1*np.pi/2, 1*np.pi/2, 0.0 ],
+        joint_offsets=[
+            4 * np.pi / 2,
+            2 * np.pi / 2,
+            2 * np.pi / 2,
+            3 * np.pi / 2,
+            1 * np.pi / 2,
+            1 * np.pi / 2,
+            0.0,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[148, 196],
     ),
@@ -144,27 +187,59 @@ TYPE_CONFIG_MAP: Dict[str, DynamixelRobotConfig] = {
     # HRVIP UR
     "ur": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[0*np.pi/2, 2*np.pi/2, 4*np.pi/2, 2*np.pi/2, 2*np.pi/2, 1*np.pi/2, 0.0 ],
+        joint_offsets=[
+            0 * np.pi / 2,
+            2 * np.pi / 2,
+            4 * np.pi / 2,
+            2 * np.pi / 2,
+            2 * np.pi / 2,
+            1 * np.pi / 2,
+            0.0,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[18, -23],
     ),
     "sim_ur": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[0*np.pi/2, 2*np.pi/2, 4*np.pi/2, 2*np.pi/2, 2*np.pi/2, 1*np.pi/2, 0.0 ],
+        joint_offsets=[
+            0 * np.pi / 2,
+            2 * np.pi / 2,
+            4 * np.pi / 2,
+            2 * np.pi / 2,
+            2 * np.pi / 2,
+            1 * np.pi / 2,
+            0.0,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[18, -23],
     ),
     # HRVIP Trossen
     "trossen": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[2*np.pi/2, 3*np.pi/2, 3*np.pi/2, 2*np.pi/2, 0*np.pi/2, 2*np.pi/2, 0*np.pi/180 ],
+        joint_offsets=[
+            2 * np.pi / 2,
+            3 * np.pi / 2,
+            3 * np.pi / 2,
+            2 * np.pi / 2,
+            0 * np.pi / 2,
+            2 * np.pi / 2,
+            0 * np.pi / 180,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[18, -23],
     ),
     # HRVIP Trossen
     "sim_trossen": DynamixelRobotConfig(
         joint_ids=[1, 2, 3, 4, 5, 6, 7],
-        joint_offsets=[2*np.pi/2, 3*np.pi/2, 3*np.pi/2, 2*np.pi/2, 0*np.pi/2, 2*np.pi/2, 0*np.pi/180 ],
+        joint_offsets=[
+            2 * np.pi / 2,
+            3 * np.pi / 2,
+            3 * np.pi / 2,
+            2 * np.pi / 2,
+            0 * np.pi / 2,
+            2 * np.pi / 2,
+            0 * np.pi / 180,
+        ],
         joint_signs=[1, 1, -1, 1, 1, 1, 1],
         gripper_config=[18, -23],
     ),
@@ -178,7 +253,7 @@ class GelloAgent(Agent):
         dynamixel_config: Optional[DynamixelRobotConfig] = None,
         start_joints: Optional[np.ndarray] = None,
         robot_type: Optional[str] = "",
-        publish_joint_state: Optional[bool] = True
+        publish_joint_state: Optional[bool] = True,
     ):
         # Ensure start_joints is a numpy array if provided
         if start_joints is not None and not isinstance(start_joints, np.ndarray):
@@ -192,15 +267,11 @@ class GelloAgent(Agent):
             assert port in PORT_CONFIG_MAP, f"Port {port} not in config map"
 
             config = PORT_CONFIG_MAP[port]
-            self._robot = config.make_robot(
-                port=port, start_joints=start_joints
-            )
+            self._robot = config.make_robot(port=port, start_joints=start_joints)
         else:
             assert robot_type in TYPE_CONFIG_MAP
             config = TYPE_CONFIG_MAP[robot_type]
-            self._robot = config.make_robot(
-                port=port, start_joints=start_joints
-            )
+            self._robot = config.make_robot(port=port, start_joints=start_joints)
 
         # Create a joint state which will be held when the GELLO is not engaged
         self.hold_state = None
@@ -210,31 +281,60 @@ class GelloAgent(Agent):
         self.joint_pub = None
         if publish_joint_state:
             rclpy.init()
-            self.node = rclpy.create_node('gello_agent_node')
-            self.joint_pub = self.node.create_publisher(JointState, "gello/joint_state", 10)
+            self.node = rclpy.create_node("gello_agent_node")
+            self.joint_pub = self.node.create_publisher(
+                JointState, "gello/joint_state", 10
+            )
 
-    def act(self, obs: Dict[str, np.ndarray], moveto=False, hold=False, require_grip=False, goal=np.empty(7)) -> np.ndarray:
-        joint_state = self._robot.get_joint_state() # Get GELLO joint state
-        gripper_state = joint_state[-1] # Get gripper closedness as a proportion [0,1]
+    def act(
+        self,
+        obs: Dict[str, np.ndarray],
+        moveto=False,
+        hold=False,
+        require_grip=False,
+        goal=np.empty(7),
+    ) -> np.ndarray:
+        joint_state = self._robot.get_joint_state()  # Get GELLO joint state
+        gripper_state = joint_state[-1]  # Get gripper closedness as a proportion [0,1]
         joint_msg = JointState()
         joint_msg.position = joint_state
         if self.joint_pub:
             self.joint_pub.publish(joint_msg)
         try:
-            if moveto: # (Be careful not to create a feedback loop between GELLO and follower robot)
-                self._robot.set_torque_mode(np.ones(len(self._robot._joint_ids[:-1]), dtype=bool) + np.array([False])) # Turn on the GELLO controller motors, not including gripper
-                self._robot.command_joint_state(goal) # Command GELLO to follower robot joint state
-                self.hold_state_saved = False # Be ready to save a new position next time hold is toggled on
-            elif hold or (require_grip and gripper_state < 0.10): # If commanded to hold, or gripper less than 10% closed
+            if (
+                moveto
+            ):  # (Be careful not to create a feedback loop between GELLO and follower robot)
+                self._robot.set_torque_mode(
+                    np.ones(len(self._robot._joint_ids[:-1]), dtype=bool)
+                    + np.array([False])
+                )  # Turn on the GELLO controller motors, not including gripper
+                self._robot.command_joint_state(
+                    goal
+                )  # Command GELLO to follower robot joint state
+                self.hold_state_saved = False  # Be ready to save a new position next time hold is toggled on
+            elif hold or (
+                require_grip and gripper_state < 0.10
+            ):  # If commanded to hold, or gripper less than 10% closed
                 if not self.hold_state_saved:
-                    self.hold_state = joint_state # Save current position to be held
-                    self.hold_state_saved = True # Don't repeat this until hold is toggled off and on again
-                self._robot.set_torque_mode(np.ones(len(self._robot._joint_ids[:-1]), dtype=bool) + np.array([False])) # Turn on the GELLO controller motors, not including gripper
-                self._robot.command_joint_state(self.hold_state) # Command GELLO to hold position
+                    self.hold_state = joint_state  # Save current position to be held
+                    self.hold_state_saved = (
+                        True  # Don't repeat this until hold is toggled off and on again
+                    )
+                self._robot.set_torque_mode(
+                    np.ones(len(self._robot._joint_ids[:-1]), dtype=bool)
+                    + np.array([False])
+                )  # Turn on the GELLO controller motors, not including gripper
+                self._robot.command_joint_state(
+                    self.hold_state
+                )  # Command GELLO to hold position
             else:
-                self._robot.set_torque_mode(np.zeros(len(self._robot._joint_ids), dtype=bool)) # Turn off all GELLO controller motors
-                self.hold_state_saved = False # Be ready to save a new position next time hold is toggled on
+                self._robot.set_torque_mode(
+                    np.zeros(len(self._robot._joint_ids), dtype=bool)
+                )  # Turn off all GELLO controller motors
+                self.hold_state_saved = False  # Be ready to save a new position next time hold is toggled on
         except Exception as e:
             print(e)
-            self._robot.set_torque_mode(np.zeros(len(self._robot._joint_ids), dtype=bool)) # Turn off all GELLO controller motors
+            self._robot.set_torque_mode(
+                np.zeros(len(self._robot._joint_ids), dtype=bool)
+            )  # Turn off all GELLO controller motors
         return joint_state

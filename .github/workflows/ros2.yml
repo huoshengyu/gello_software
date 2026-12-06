@@ -17,6 +17,9 @@ jobs:
 
       - name: Build and test ROS 2 workspace
         uses: devcontainers/ci@v0.3
+        env:
+          # Work around Buildx >= 0.37.2 rejecting @devcontainers/cli's external Dockerfile-with-features
+          BUILDX_BAKE_ENTITLEMENTS_FS: "0"
         with:
           subFolder: ./ros2
           runCmd: |

@@ -13,63 +13,66 @@ import time
 import struct
 from enum import Enum
 from typing import OrderedDict, Tuple, Union
+
 try:
-	from pymodbus.client.sync import ModbusTCPClient as ModbusClient
+    from pymodbus.client.sync import ModbusTCPClient as ModbusClient
 except:
-	from pymodbus.client import ModbusTCPClient as ModbusClient
+    from pymodbus.client import ModbusTCPClient as ModbusClient
+
 
 class OnRobotGripper:
-    """ communication sends commands and receives the status of RG gripper.
+    """communication sends commands and receives the status of RG gripper.
 
-        Attributes:
-            client (pymodbus.client.sync.ModbusClient):
-                instance of ModbusClient to establish modbus connection
-            lock (threading.Lock):
-                instance of the threading.Lock to achieve exclusive control
+    Attributes:
+        client (pymodbus.client.sync.ModbusClient):
+            instance of ModbusClient to establish modbus connection
+        lock (threading.Lock):
+            instance of the threading.Lock to achieve exclusive control
 
-            connectToDevice: Connects to the client device (gripper).
-            disconnectFromDevice: Closes connection.
-            sendCommand: Sends a command to the Gripper.
-            getStatus: Sends a request to read and returns the gripper status.
+        connectToDevice: Connects to the client device (gripper).
+        disconnectFromDevice: Closes connection.
+        sendCommand: Sends a command to the Gripper.
+        getStatus: Sends a request to read and returns the gripper status.
     """
+
     # Registers
     DEVICE_ID = 65
     REG = {
-        'SetZero':                      0,
-        'TargetForce':                  2,
-        'TargetWidth':                  3,
-        'Control':                      4,
-        'ProximityOffsetL':             5,
-        'ProximityOffsetR':             6,
-        'StatusL':                      257,
-        'FxL':                          259,
-        'FyL':                          260,
-        'FzL':                          261,
-        'TxL':                          262,
-        'TyL':                          263,
-        'TzL':                          264,
-        'StatusR':                      266,
-        'FxR':                          268,
-        'FyR':                          269,
-        'FzR':                          270,
-        'TxR':                          271,
-        'TyR':                          272,
-        'TzR':                          273,
-        'ProximityStatusL':             274,
-        'ProximityValueL':              275,
-        'ProximityStatusR':             277,
-        'ProximityValueR':              278,
-        'ActualWidth':                  280,
-        'Busy':                         281,
-        'GripDetected':                 282,
-        'IsZero':                       283,
+        "SetZero": 0,
+        "TargetForce": 2,
+        "TargetWidth": 3,
+        "Control": 4,
+        "ProximityOffsetL": 5,
+        "ProximityOffsetR": 6,
+        "StatusL": 257,
+        "FxL": 259,
+        "FyL": 260,
+        "FzL": 261,
+        "TxL": 262,
+        "TyL": 263,
+        "TzL": 264,
+        "StatusR": 266,
+        "FxR": 268,
+        "FyR": 269,
+        "FzR": 270,
+        "TxR": 271,
+        "TyR": 272,
+        "TzR": 273,
+        "ProximityStatusL": 274,
+        "ProximityValueL": 275,
+        "ProximityStatusR": 277,
+        "ProximityValueR": 278,
+        "ActualWidth": 280,
+        "Busy": 281,
+        "GripDetected": 282,
+        "IsZero": 283,
     }
 
     # Command values
     CMD = {
-        'Grip':                         1,
-        'Stop':                         8,
-        'GripWithOffset':               16,
+        "Grip": 1,
+        "Stop": 8,
+        "GripWithOffset": 16,
     }
 
     def __init__(self):
@@ -77,31 +80,32 @@ class OnRobotGripper:
         self.lock = threading.Lock()
         self._min_position = 0
         self._max_position = 1000
-        self._min_speed = 0 # No speed control
-        self._max_speed = 0 # No speed control
+        self._min_speed = 0  # No speed control
+        self._max_speed = 0  # No speed control
         self._min_force = 0
         self._max_force = 400
 
     def connect(self, hostname: str, port: int, socket_timeout: float = 10.0) -> None:
-        """ Connects to the client device (gripper).
+        """Connects to the client device (gripper).
 
-            Args:
-                hostname (str): IP address (e.g. '192.168.1.1')
-                port (str): port number (e.g. '502')
+        Args:
+            hostname (str): IP address (e.g. '192.168.1.1')
+            port (str): port number (e.g. '502')
         """
         self.client = ModbusClient(
             hostname,
             port=port,
             stopbits=1,
             bytesize=8,
-            parity='E',
+            parity="E",
             baudrate=115200,
-            timeout=socket_timeout,)
+            timeout=socket_timeout,
+        )
         if not self.client.connect():
             print("Unable to connect to {}:{}".format(hostname, port))
 
     def disconnect(self) -> None:
-        """ Closes connection. """
+        """Closes connection."""
         self.client.close()
 
     def _set_vars(self, var_dict: OrderedDict[str, Union[int, float]]) -> bool:
@@ -118,8 +122,10 @@ class OnRobotGripper:
             for variable, value in var_dict.items():
                 address = self.REG[variable]
                 write_result = self.client.write_register(
-                    address=address, value=value, unit=self.DEVICE_ID)
-                if write_result.isError(): success = False
+                    address=address, value=value, unit=self.DEVICE_ID
+                )
+                if write_result.isError():
+                    success = False
         return success
 
     def _set_var(self, variable: str, value: Union[int, float]) -> bool:
@@ -143,38 +149,41 @@ class OnRobotGripper:
         # atomic commands send/rcv
         with self.lock:
             value = self.client.read_holding_registers(
-                address=self.REG[variable], count=1, unit=self.DEVICE_ID).registers
+                address=self.REG[variable], count=1, unit=self.DEVICE_ID
+            ).registers
         return value
-    
+
     def _reset(self) -> None:
-        """Reset the gripper.
-        """
-        self._set_var('SetZero', 1)
-        self._set_var('Control', self.CMD['Stop'])
-        while not self._get_var('IsZero') == 1 \
-                or not self._get_var('StatusL') == 0 \
-                or not self._get_var('StatusR') == 0 \
-                or not self._get_var('ProximityStatusL') == 0 \
-                or not self._get_var('ProximityStatusR') == 0:
-            self._set_var('SetZero', 1)
-            self._set_var('Control', self.CMD['Stop'])
+        """Reset the gripper."""
+        self._set_var("SetZero", 1)
+        self._set_var("Control", self.CMD["Stop"])
+        while (
+            not self._get_var("IsZero") == 1
+            or not self._get_var("StatusL") == 0
+            or not self._get_var("StatusR") == 0
+            or not self._get_var("ProximityStatusL") == 0
+            or not self._get_var("ProximityStatusR") == 0
+        ):
+            self._set_var("SetZero", 1)
+            self._set_var("Control", self.CMD["Stop"])
         time.sleep(0.5)
-        
+
     def activate(self, auto_calibrate: bool = True):
-        """Resets the activation flag in the gripper, and sets it back to one, clearing previous fault flags.
-        """
+        """Resets the activation flag in the gripper, and sets it back to one, clearing previous fault flags."""
         if not self.is_active():
             self._reset()
-            while not self._get_var('IsZero') == 1 or not self._get_var('Busy') == 0:
+            while not self._get_var("IsZero") == 1 or not self._get_var("Busy") == 0:
                 time.sleep(0.01)
 
-            self._set_var('SetZero', 0)
+            self._set_var("SetZero", 0)
             time.sleep(1.0)
-            while not self._get_var('IsZero') == 0 \
-                or not self._get_var('StatusL') == 0 \
-                or not self._get_var('StatusR') == 0 \
-                or not self._get_var('ProximityStatusL') == 0 \
-                or not self._get_var('ProximityStatusR') == 0:
+            while (
+                not self._get_var("IsZero") == 0
+                or not self._get_var("StatusL") == 0
+                or not self._get_var("StatusR") == 0
+                or not self._get_var("ProximityStatusL") == 0
+                or not self._get_var("ProximityStatusR") == 0
+            ):
                 time.sleep(0.01)
 
         # auto-calibrate position range if desired
@@ -183,11 +192,13 @@ class OnRobotGripper:
 
     def is_active(self):
         """Returns whether the gripper is active."""
-        status = self._get_var('IsZero') == 0 \
-                and self._get_var('StatusL') == 0 \
-                and self._get_var('StatusR') == 0 \
-                and self._get_var('ProximityStatusL') == 0 \
-                and self._get_var('ProximityStatusR') == 0
+        status = (
+            self._get_var("IsZero") == 0
+            and self._get_var("StatusL") == 0
+            and self._get_var("StatusR") == 0
+            and self._get_var("ProximityStatusL") == 0
+            and self._get_var("ProximityStatusR") == 0
+        )
         return status
 
     def get_min_position(self) -> int:
@@ -216,7 +227,7 @@ class OnRobotGripper:
 
     def get_current_position(self) -> int:
         """Returns the current position as returned by the physical hardware."""
-        return self._get_var('ActualWidth')
+        return self._get_var("ActualWidth")
 
     def auto_calibrate(self, log: bool = True) -> None:
         """Attempts to calibrate the open and closed positions, by slowly closing and opening the gripper.
@@ -224,15 +235,13 @@ class OnRobotGripper:
         :param log: Whether to print the results to log.
         """
         # first try to open in case we are holding an object
-        (position, status) = self.move_and_wait_for_pos(self.get_open_position(), 64, 1)
-        if self._get_var('GripDetected'):
+        position, status = self.move_and_wait_for_pos(self.get_open_position(), 64, 1)
+        if self._get_var("GripDetected"):
             raise RuntimeError(f"Calibration failed opening to start: {str(status)}")
 
         # try to close as far as possible, and record the number
-        (position, status) = self.move_and_wait_for_pos(
-            self.get_closed_position(), 64, 1
-        )
-        if self._get_var('GripDetected'):
+        position, status = self.move_and_wait_for_pos(self.get_closed_position(), 64, 1)
+        if self._get_var("GripDetected"):
             raise RuntimeError(
                 f"Calibration failed because of an object: {str(status)}"
             )
@@ -240,8 +249,8 @@ class OnRobotGripper:
         self._max_position = position
 
         # try to open as far as possible, and record the number
-        (position, status) = self.move_and_wait_for_pos(self.get_open_position(), 64, 1)
-        if self._get_var('GripDetected'):
+        position, status = self.move_and_wait_for_pos(self.get_open_position(), 64, 1)
+        if self._get_var("GripDetected"):
             raise RuntimeError(
                 f"Calibration failed because of an object: {str(status)}"
             )
@@ -253,7 +262,7 @@ class OnRobotGripper:
                 f"Gripper auto-calibrated to [{self.get_min_position()}, {self.get_max_position()}]"
             )
 
-    def move(self, position: int, speed: int=0, force: int=0) -> Tuple[bool, int]:
+    def move(self, position: int, speed: int = 0, force: int = 0) -> Tuple[bool, int]:
         """Sends commands to start moving towards the given position, with the specified speed and force.
 
         :param position: Position to move to [min_position, max_position]
@@ -276,10 +285,10 @@ class OnRobotGripper:
         # moves to the given position with the given speed and force
         var_dict = OrderedDict(
             [
-                ('TargetWidth', clip_pos),
-              # ('TargetSpeed', clip_spe), # RG2-FT gripper lacks speed control
-                ('TargetForce', clip_for),
-                ('Control',            1),
+                ("TargetWidth", clip_pos),
+                # ('TargetSpeed', clip_spe), # RG2-FT gripper lacks speed control
+                ("TargetForce", clip_for),
+                ("Control", 1),
             ]
         )
         succ = self._set_vars(var_dict)
@@ -287,7 +296,7 @@ class OnRobotGripper:
         return succ, clip_pos
 
     def move_and_wait_for_pos(
-        self, position: int, speed: int=0, force: int=0
+        self, position: int, speed: int = 0, force: int = 0
     ) -> Tuple[int, int]:  # noqa
         """Sends commands to start moving towards the given position, with the specified speed and force, and then waits for the move to complete.
 
@@ -307,27 +316,25 @@ class OnRobotGripper:
             raise RuntimeError("Failed to set variables for move.")
 
         # wait until the gripper acknowledges that it will try to go to the requested position
-        while not self._get_var('Busy'):
+        while not self._get_var("Busy"):
             time.sleep(0.001)
 
         # wait until not moving
-        cur_obj = self._get_var('GripDetected')
-        while (
-            self._get_var('Busy')
-        ):
-            cur_obj = self._get_var('GripDetected')
+        cur_obj = self._get_var("GripDetected")
+        while self._get_var("Busy"):
+            cur_obj = self._get_var("GripDetected")
 
         # report the actual position and the object status
-        final_pos = self._get_var('ActualWidth')
+        final_pos = self._get_var("ActualWidth")
         final_obj = cur_obj
         return final_pos, final_obj
 
     def restartPowerCycle(self) -> None:
-        """ Restarts the power cycle of Compute Box.
+        """Restarts the power cycle of Compute Box.
 
-            Necessary is Safety Switch of the grippers are pressed
-            Writing 2 to this field powers the tool off
-            for a short amount of time and then powers them back
+        Necessary is Safety Switch of the grippers are pressed
+        Writing 2 to this field powers the tool off
+        for a short amount of time and then powers them back
         """
 
         message = 2
@@ -335,8 +342,7 @@ class OnRobotGripper:
 
         # Sending 2 to address 0x0 resets compute box (address 63) power cycle
         with self.lock:
-            self.client.write_registers(
-                address=0, values=message, unit=restart_address)
+            self.client.write_registers(address=0, values=message, unit=restart_address)
 
 
 def main():

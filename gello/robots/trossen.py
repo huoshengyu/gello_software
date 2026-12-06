@@ -1,9 +1,11 @@
 # General Packages
 from typing import Dict
 import numpy as np
+
 # ROS Packages
 import rospy
-import sensor_msgs.msg 
+import sensor_msgs.msg
+
 # Interbotix/Trossen Packages
 from interbotix_xs_modules.arm import InterbotixManipulatorXS
 
@@ -13,7 +15,12 @@ from gello.robots.robot import Robot
 class TrossenRobot(Robot):
     """A class representing a Trossen robot."""
 
-    def __init__(self, robot_model: str = "vx300s", no_gripper: bool = False, gripper_type: str = "trossen"):
+    def __init__(
+        self,
+        robot_model: str = "vx300s",
+        no_gripper: bool = False,
+        gripper_type: str = "trossen",
+    ):
 
         [print("Launching Trossen %s..." % (robot_model))]
         self.robot = None
@@ -50,7 +57,9 @@ class TrossenRobot(Robot):
         # Copied with edits from interbotix_xs_modules
         # interbotix_ros_toolboxes/interbotix_xs_toolbox/interbotix_xs_modules/src/interbotix_xs_modules/gripper.py
         with self.robot.gripper.core.js_mutex:
-            gripper_pos = self.robot.gripper.core.joint_states.position[self.robot.gripper.left_finger_index]
+            gripper_pos = self.robot.gripper.core.joint_states.position[
+                self.robot.gripper.left_finger_index
+            ]
         return gripper_pos
 
     def get_joint_state(self) -> np.ndarray:
@@ -61,7 +70,12 @@ class TrossenRobot(Robot):
         """
         # Copied with edits from interbotix_xs_modules
         # interbotix_ros_toolboxes/interbotix_xs_toolbox/interbotix_xs_modules/src/interbotix_xs_modules/arm.py
-        robot_joints = [self.robot.arm.core.joint_states.position[self.robot.arm.core.js_index_map[name]] for name in self.robot.arm.group_info.joint_names]
+        robot_joints = [
+            self.robot.arm.core.joint_states.position[
+                self.robot.arm.core.js_index_map[name]
+            ]
+            for name in self.robot.arm.group_info.joint_names
+        ]
         if self._use_gripper:
             gripper_pos = self._get_gripper_pos()
             pos = np.append(robot_joints, gripper_pos)
@@ -76,15 +90,21 @@ class TrossenRobot(Robot):
             joint_state (np.ndarray): The state to command the follower robot to.
         """
         moving_time = 0.1
-        accel_time = moving_time/2
+        accel_time = moving_time / 2
 
-        delay = 0 # Blocking time for gripper commands
+        delay = 0  # Blocking time for gripper commands
 
         robot_joints = joint_state[:6]
-        self.robot.arm.set_joint_positions(robot_joints, moving_time=moving_time, accel_time=accel_time, blocking=False)
+        self.robot.arm.set_joint_positions(
+            robot_joints, moving_time=moving_time, accel_time=accel_time, blocking=False
+        )
         if self._use_gripper:
-            gripper_proportion = (max(joint_state[-1], 0.5) - 0.75) * 4 # State range [1, 0.5] maps to effort range [1, -1]
-            gripper_effort = gripper_proportion * self.robot.gripper.gripper_value # Scale no higher than target gripper pressure
+            gripper_proportion = (
+                max(joint_state[-1], 0.5) - 0.75
+            ) * 4  # State range [1, 0.5] maps to effort range [1, -1]
+            gripper_effort = (
+                gripper_proportion * self.robot.gripper.gripper_value
+            )  # Scale no higher than target gripper pressure
             self.robot.gripper.gripper_controller(gripper_effort, delay)
 
     def freedrive_enabled(self) -> bool:
@@ -123,7 +143,9 @@ class TrossenRobot(Robot):
 def main():
     robot_model = "vx300s"
     gripper_type = "trossen"
-    trossen = TrossenRobot(robot_model=robot_model, no_gripper=False, gripper_type=gripper_type)
+    trossen = TrossenRobot(
+        robot_model=robot_model, no_gripper=False, gripper_type=gripper_type
+    )
     print(trossen)
     trossen.set_freedrive_mode(True)
     print(trossen.get_observations())

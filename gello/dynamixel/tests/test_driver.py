@@ -26,9 +26,9 @@ def test_set_joints_torque_disabled(fake_driver):
 
 
 def test_torque_enabled(fake_driver):
-    assert not fake_driver.torque_enabled()
-    fake_driver.set_torque_mode(True)
-    assert fake_driver.torque_enabled()
+    assert not np.any(fake_driver.torque_enabled())
+    fake_driver.set_torque_mode([True, True])
+    assert np.all(fake_driver.torque_enabled())
 
 
 def test_get_joints(fake_driver):

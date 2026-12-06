@@ -333,7 +333,9 @@ class DynamixelDriver(DynamixelDriverProtocol):
             dxl_comm_result = self._groupSyncWrite.txPacket()
             if dxl_comm_result != COMM_SUCCESS:
                 result_message = self._packetHandler.getTxRxResult(dxl_comm_result)
-                raise RuntimeError(f"Failed to syncwrite goal position: {result_message}")
+                raise RuntimeError(
+                    f"Failed to syncwrite goal position: {result_message}"
+                )
 
         # Clear syncwrite parameter storage
         self._groupSyncWrite.clearParam()
@@ -407,8 +409,8 @@ class DynamixelDriver(DynamixelDriverProtocol):
                     raise RuntimeError(
                         f"Failed to set torque mode for Dynamixel with ID {dxl_id}. Are the motors powered on?"
                     )
-                        
-                self._torque_enabled[dxl_id-1] = dxl_enable
+
+                self._torque_enabled[dxl_id - 1] = dxl_enable
 
     def set_operating_mode(self, mode: int):
         if self._is_fake:

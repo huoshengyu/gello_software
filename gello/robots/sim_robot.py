@@ -128,11 +128,11 @@ class ZMQRobotServer:
                 connected = True
                 timeout_count = 0
             except zmq.error.Again:
-                if connected: # Wait until connection established before warning
+                if connected:  # Wait until connection established before warning
                     print("Timeout in ZMQLeaderServer serve")
                     timeout_count = timeout_count + 1
                     # Timeout occurred, check if the stop event is set
-                if timeout_count >= 3: # If send fails consecutively, exit
+                if timeout_count >= 3:  # If send fails consecutively, exit
                     print("ZMQLeaderServer serve lost connection, exiting...")
                     self.stop()
 
@@ -159,7 +159,7 @@ class MujocoRobotServer:
         for asset in arena.asset.all_children():
             # Load all assets with associated files, skip others
             # Note this includes not only meshes, but also textures
-            if hasattr(asset, 'file'):
+            if hasattr(asset, "file"):
                 f = asset.file
                 assets[f.get_vfs_filename()] = f.contents
         xml_string = arena.to_xml_string()

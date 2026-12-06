@@ -9,10 +9,16 @@ import sensor_msgs.msg
 import trajectory_msgs.msg
 import std_msgs.msg
 
+
 class URRobot(Robot):
     """A class representing a UR robot."""
 
-    def __init__(self, robot_ip: str = "192.168.1.102", no_gripper: bool = False, gripper_type: str = "onrobot"):
+    def __init__(
+        self,
+        robot_ip: str = "192.168.1.102",
+        no_gripper: bool = False,
+        gripper_type: str = "onrobot",
+    ):
         import rtde_control
         import rtde_receive
 
@@ -54,7 +60,7 @@ class URRobot(Robot):
         self._gripper_type = gripper_type
 
         # ROS compatibility edits
-        #rospy.init_node('gello_ros_control')
+        # rospy.init_node('gello_ros_control')
 
         # joint_traj_topic = "/pos_joint_traj_controller/command"
         joint_pos_topic = "/joint_group_pos_controller/command"
@@ -84,7 +90,7 @@ class URRobot(Robot):
         time.sleep(0.01)
         gripper_pos = self.gripper.get_current_position()
         assert 0 <= gripper_pos <= 255, "Gripper position must be between 0 and 255"
-        return gripper_pos / 255 # Given as a proportion in range [0, 1]
+        return gripper_pos / 255  # Given as a proportion in range [0, 1]
 
     def get_joint_state(self) -> np.ndarray:
         """Get the current state of the follower robot.
@@ -110,19 +116,30 @@ class URRobot(Robot):
         robot_joints = joint_state[:6]
         t_start = self.robot.initPeriod()
         self.robot.servoJ(
-            robot_joints, self.velocity, self.acceleration, self.dt, self.lookahead_time, self.gain
+            robot_joints,
+            self.velocity,
+            self.acceleration,
+            self.dt,
+            self.lookahead_time,
+            self.gain,
         )
         if self._use_gripper:
             # Get difference between current and target gripper state
             gripper_current_pos = self._get_gripper_pos()
             gripper_target_pos = joint_state[-1]
-            gripper_delta_pos = gripper_target_pos - gripper_current_pos # Given as a proportion, [-1,1]
-            gripper_delta_factor = np.sin(np.clip(abs(gripper_delta_pos * 1.1) - 0.10, 0, 1) * np.pi/2)
+            gripper_delta_pos = (
+                gripper_target_pos - gripper_current_pos
+            )  # Given as a proportion, [-1,1]
+            gripper_delta_factor = np.sin(
+                np.clip(abs(gripper_delta_pos * 1.1) - 0.10, 0, 1) * np.pi / 2
+            )
             # Gripper commands
             gripper_command_pos = gripper_target_pos * 255
             gripper_command_speed = min(0.9, gripper_delta_factor) * 255
             gripper_command_force = 1
-            self.gripper.move(gripper_command_pos, gripper_command_speed, gripper_command_force)
+            self.gripper.move(
+                gripper_command_pos, gripper_command_speed, gripper_command_force
+            )
         self.robot.waitPeriod(t_start)
 
     def freedrive_enabled(self) -> bool:
