@@ -43,7 +43,8 @@ class FakeGelloAgent(Agent):
         self.hold_state = None
         self.hold_state_saved = False
 
-        rclpy.init()
+        if not rclpy.ok():
+            rclpy.init()
         self.node = rclpy.create_node("gello_agent_node")
 
         # Create a publisher for the GELLO's joint state
@@ -77,11 +78,15 @@ class FakeGelloAgent(Agent):
         if self.joint_pub:
             self.joint_pub.publish(joint_msg)
         try:
+            arm_only_torque = np.append(
+                np.ones(len(self._robot._joint_ids[:-1]), dtype=bool), False
+            )
+            all_off_torque = np.zeros(len(self._robot._joint_ids), dtype=bool)
             if (
                 moveto
             ):  # (Be careful not to create a feedback loop between GELLO and follower robot)
                 self._robot.set_torque_mode(
-                    True, self._robot._joint_ids[:-1]
+                    arm_only_torque
                 )  # Turn on the GELLO controller motors, not including gripper
                 self._robot.command_joint_state(
                     goal
@@ -96,20 +101,20 @@ class FakeGelloAgent(Agent):
                         True  # Don't repeat this until hold is toggled off and on again
                     )
                 self._robot.set_torque_mode(
-                    True, self._robot._joint_ids[:-1]
+                    arm_only_torque
                 )  # Turn on the GELLO controller motors, not including gripper
                 self._robot.command_joint_state(
                     self.hold_state
                 )  # Command GELLO to hold position
             else:
                 self._robot.set_torque_mode(
-                    False, self._robot._joint_ids
+                    all_off_torque
                 )  # Turn off all GELLO controller motors
                 self.hold_state_saved = False  # Be ready to save a new position next time hold is toggled on
         except Exception as e:
             print(e)
             self._robot.set_torque_mode(
-                False, self._robot._joint_ids
+                np.zeros(len(self._robot._joint_ids), dtype=bool)
             )  # Turn off all GELLO controller motors
         return joint_state
 

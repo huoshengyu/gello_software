@@ -280,7 +280,8 @@ class GelloAgent(Agent):
         # Create a publisher for the GELLO's joint state
         self.joint_pub = None
         if publish_joint_state:
-            rclpy.init()
+            if not rclpy.ok():
+                rclpy.init()
             self.node = rclpy.create_node("gello_agent_node")
             self.joint_pub = self.node.create_publisher(
                 JointState, "gello/joint_state", 10
@@ -305,8 +306,9 @@ class GelloAgent(Agent):
                 moveto
             ):  # (Be careful not to create a feedback loop between GELLO and follower robot)
                 self._robot.set_torque_mode(
-                    np.ones(len(self._robot._joint_ids[:-1]), dtype=bool)
-                    + np.array([False])
+                    np.append(
+                        np.ones(len(self._robot._joint_ids[:-1]), dtype=bool), False
+                    )
                 )  # Turn on the GELLO controller motors, not including gripper
                 self._robot.command_joint_state(
                     goal
@@ -321,8 +323,9 @@ class GelloAgent(Agent):
                         True  # Don't repeat this until hold is toggled off and on again
                     )
                 self._robot.set_torque_mode(
-                    np.ones(len(self._robot._joint_ids[:-1]), dtype=bool)
-                    + np.array([False])
+                    np.append(
+                        np.ones(len(self._robot._joint_ids[:-1]), dtype=bool), False
+                    )
                 )  # Turn on the GELLO controller motors, not including gripper
                 self._robot.command_joint_state(
                     self.hold_state

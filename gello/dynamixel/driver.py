@@ -442,36 +442,6 @@ class DynamixelDriver(DynamixelDriverProtocol):
                         f"Operating mode mismatch for Dynamixel ID {dxl_id} (got {mode}, expected {expected_mode})"
                     )
 
-    def set_operating_mode(self, mode: int):
-        if self._is_fake:
-            return
-        with self._lock:
-            for dxl_id in self._ids:
-                dxl_comm_result, dxl_error = self._packetHandler.write1ByteTxRx(
-                    self._portHandler, dxl_id, ADDR_OPERATING_MODE, mode
-                )
-                if dxl_comm_result != COMM_SUCCESS or dxl_error != 0:
-                    raise RuntimeError(
-                        f"Failed to set operating mode for Dynamixel with ID {dxl_id}"
-                    )
-
-    def verify_operating_mode(self, expected_mode: int):
-        if self._is_fake:
-            return
-        with self._lock:
-            for dxl_id in self._ids:
-                mode, dxl_comm_result, dxl_error = self._packetHandler.read1ByteTxRx(
-                    self._portHandler, dxl_id, ADDR_OPERATING_MODE
-                )
-                if (
-                    dxl_comm_result != COMM_SUCCESS
-                    or dxl_error != 0
-                    or mode != expected_mode
-                ):
-                    raise RuntimeError(
-                        f"Operating mode mismatch for Dynamixel ID {dxl_id} (got {mode}, expected {expected_mode})"
-                    )
-
     def _start_reading_thread(self):
         self._reading_thread = Thread(target=self._read_joint_states)
         self._reading_thread.daemon = True

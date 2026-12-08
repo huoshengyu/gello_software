@@ -337,7 +337,9 @@ def main(args):
                 print(
                     f"Joint [{j}]: \t delta: {action[j] - joints[j]} , leader: \t{action[j]} , follower: \t{joints[j]}"
                 )
-            agent._robot.set_torque_mode(False, agent._robot._joint_ids)
+            agent._robot.set_torque_mode(
+                np.zeros(len(agent._robot._joint_ids), dtype=bool)
+            )
             return
 
         from gello.utils.control_utils import SaveInterface, run_control_loop
