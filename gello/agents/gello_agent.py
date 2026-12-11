@@ -263,7 +263,8 @@ class GelloAgent(Agent):
                 port=port, start_joints=start_joints
             )
         elif port in PORT_CONFIG_MAP:
-            assert os.path.exists(port), port
+            if port != "fake_port":
+                assert os.path.exists(port), port
             assert port in PORT_CONFIG_MAP, f"Port {port} not in config map"
 
             config = PORT_CONFIG_MAP[port]

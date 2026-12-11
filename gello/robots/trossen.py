@@ -2,12 +2,11 @@
 from typing import Dict
 import numpy as np
 
-# ROS Packages
-import rospy
-import sensor_msgs.msg
-
 # Interbotix/Trossen Packages
-from interbotix_xs_modules.arm import InterbotixManipulatorXS
+try:
+    from interbotix_xs_modules.xs_robot.arm import InterbotixManipulatorXS
+except ImportError:
+    from interbotix_xs_modules.arm import InterbotixManipulatorXS
 
 from gello.robots.robot import Robot
 

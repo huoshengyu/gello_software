@@ -7,6 +7,7 @@ https://github.com/fraunhoferhhi/Ros2-OnRobot-RG2-FT/blob/main/onrobot_rg_contro
 https://github.com/tonydle/OnRobot_ROS2_Driver/blob/main/include/onrobot_driver/RG.hpp
 """
 
+import inspect
 import sys
 import threading
 import time
@@ -15,9 +16,12 @@ from enum import Enum
 from typing import OrderedDict, Tuple, Union
 
 try:
-    from pymodbus.client.sync import ModbusTCPClient as ModbusClient
-except:
-    from pymodbus.client import ModbusTCPClient as ModbusClient
+    from pymodbus.client import ModbusTcpClient as ModbusClient
+except ImportError:
+    try:
+        from pymodbus.client import ModbusTCPClient as ModbusClient
+    except ImportError:
+        from pymodbus.client.sync import ModbusTcpClient as ModbusClient
 
 
 class OnRobotGripper:
@@ -85,6 +89,14 @@ class OnRobotGripper:
         self._min_force = 0
         self._max_force = 400
 
+    def _modbus_unit_kwarg(self, fn) -> dict:
+        params = inspect.signature(fn).parameters
+        if "device_id" in params:
+            return {"device_id": self.DEVICE_ID}
+        if "slave" in params:
+            return {"slave": self.DEVICE_ID}
+        return {"unit": self.DEVICE_ID}
+
     def connect(self, hostname: str, port: int, socket_timeout: float = 10.0) -> None:
         """Connects to the client device (gripper).
 
@@ -95,10 +107,6 @@ class OnRobotGripper:
         self.client = ModbusClient(
             hostname,
             port=port,
-            stopbits=1,
-            bytesize=8,
-            parity="E",
-            baudrate=115200,
             timeout=socket_timeout,
         )
         if not self.client.connect():
@@ -117,12 +125,13 @@ class OnRobotGripper:
         """
         assert self.client is not None
         success = True
+        unit_kw = self._modbus_unit_kwarg(self.client.write_register)
         # atomic commands send/rcv
         with self.lock:
             for variable, value in var_dict.items():
                 address = self.REG[variable]
                 write_result = self.client.write_register(
-                    address=address, value=value, unit=self.DEVICE_ID
+                    address=address, value=value, **unit_kw
                 )
                 if write_result.isError():
                     success = False
@@ -146,10 +155,11 @@ class OnRobotGripper:
         """
         assert self.client is not None
         value = None
+        unit_kw = self._modbus_unit_kwarg(self.client.read_holding_registers)
         # atomic commands send/rcv
         with self.lock:
             value = self.client.read_holding_registers(
-                address=self.REG[variable], count=1, unit=self.DEVICE_ID
+                address=self.REG[variable], count=1, **unit_kw
             ).registers
         return value
 
