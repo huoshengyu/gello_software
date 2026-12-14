@@ -1,13 +1,9 @@
 from typing import Dict
+import time
 
 import numpy as np
 
 from gello.robots.robot import Robot
-
-# ROS compatibility edits
-import sensor_msgs.msg
-import trajectory_msgs.msg
-import std_msgs.msg
 
 
 class URRobot(Robot):
@@ -18,20 +14,27 @@ class URRobot(Robot):
         robot_ip: str = "192.168.1.102",
         no_gripper: bool = False,
         gripper_type: str = "onrobot",
+        max_connect_retries: int = 10,
     ):
         import rtde_control
         import rtde_receive
 
-        [print("Launching UR robot with %s gripper..." % (gripper_type))]
+        print("Launching UR robot with %s gripper..." % (gripper_type))
         self.robot = None
-        while not self.robot:
+        last_exc = None
+        for attempt in range(max(1, int(max_connect_retries))):
             try:
                 self.robot = rtde_control.RTDEControlInterface(robot_ip)
+                break
             except Exception as e:
-                print(e)
-                print(robot_ip)
+                last_exc = e
+                print(f"RTDE connect attempt {attempt + 1}/{max_connect_retries} to {robot_ip} failed: {e}")
+                time.sleep(1.0)
+        if self.robot is None:
+            raise RuntimeError(f"Failed to connect RTDEControlInterface to {robot_ip}") from last_exc
 
         self.r_inter = rtde_receive.RTDEReceiveInterface(robot_ip)
+        self.gripper = None
         if not no_gripper:
             if gripper_type == "robotiq":
                 from gello.robots.robotiq_gripper import RobotiqGripper
@@ -44,28 +47,18 @@ class URRobot(Robot):
                 from gello.robots.onrobot_gripper_tcp import OnRobotGripper
 
                 onrobot_ip = "192.168.1.1"
-                onrobot_port = "502"
+                onrobot_port = 502
                 self.gripper = OnRobotGripper()
                 self.gripper.connect(hostname=onrobot_ip, port=onrobot_port)
                 self.gripper.activate()
                 print("gripper connected")
-
-            # gripper.activate()
-
-        [print("connect") for _ in range(4)]
+            else:
+                raise ValueError(f"Unsupported gripper_type '{gripper_type}'")
 
         self._free_drive = False
-        # self.robot.endFreedriveMode()
         self._use_gripper = not no_gripper
         self._gripper_type = gripper_type
-
-        # ROS compatibility edits
-        # rospy.init_node('gello_ros_control')
-
-        # joint_traj_topic = "/pos_joint_traj_controller/command"
-        joint_pos_topic = "/joint_group_pos_controller/command"
-
-        self._joint_state = None
+        self._last_gripper_pos = 0.0
 
         # Joint command parameters
         self.velocity = 0.25
@@ -85,12 +78,18 @@ class URRobot(Robot):
         return 6
 
     def _get_gripper_pos(self) -> float:
-        import time
-
-        time.sleep(0.01)
-        gripper_pos = self.gripper.get_current_position()
-        assert 0 <= gripper_pos <= 255, "Gripper position must be between 0 and 255"
-        return gripper_pos / 255  # Given as a proportion in range [0, 1]
+        if not self._use_gripper or self.gripper is None:
+            return 0.0
+        raw_pos = float(self.gripper.get_current_position())
+        min_pos = float(self.gripper.get_min_position())
+        max_pos = float(self.gripper.get_max_position())
+        span = max(max_pos - min_pos, 1.0)
+        norm = float(np.clip((raw_pos - min_pos) / span, 0.0, 1.0))
+        if self._gripper_type == "onrobot":
+            # OnRobot RG2-FT reports 0=closed .. 1000=open; invert to match GELLO [0=open, 1=closed]
+            norm = 1.0 - norm
+        self._last_gripper_pos = norm
+        return norm
 
     def get_joint_state(self) -> np.ndarray:
         """Get the current state of the follower robot.
@@ -104,7 +103,7 @@ class URRobot(Robot):
             pos = np.append(robot_joints, gripper_pos)
         else:
             pos = robot_joints
-        return np.array(pos)
+        return np.array(pos, dtype=float)
 
     def command_joint_state(self, joint_state: np.ndarray) -> None:
         """Command the follower robot to a given state.
@@ -123,23 +122,28 @@ class URRobot(Robot):
             self.lookahead_time,
             self.gain,
         )
-        if self._use_gripper:
-            # Get difference between current and target gripper state
-            gripper_current_pos = self._get_gripper_pos()
-            gripper_target_pos = joint_state[-1]
-            gripper_delta_pos = (
-                gripper_target_pos - gripper_current_pos
-            )  # Given as a proportion, [-1,1]
+        if self._use_gripper and self.gripper is not None:
+            gripper_current_pos = self._last_gripper_pos
+            gripper_target_pos = float(np.clip(joint_state[-1], 0.0, 1.0))
+            gripper_delta_pos = gripper_target_pos - gripper_current_pos
             gripper_delta_factor = np.sin(
                 np.clip(abs(gripper_delta_pos * 1.1) - 0.10, 0, 1) * np.pi / 2
             )
-            # Gripper commands
-            gripper_command_pos = gripper_target_pos * 255
-            gripper_command_speed = min(0.9, gripper_delta_factor) * 255
-            gripper_command_force = 1
+            min_pos = float(self.gripper.get_min_position())
+            max_pos = float(self.gripper.get_max_position())
+            span = max(max_pos - min_pos, 1.0)
+            if self._gripper_type == "onrobot":
+                gripper_command_pos = int(round(min_pos + (1.0 - gripper_target_pos) * span))
+                gripper_command_speed = 0
+                gripper_command_force = 100  # 10.0 N in 0.1 N units (RG2-FT max 400)
+            else:
+                gripper_command_pos = int(round(min_pos + gripper_target_pos * span))
+                gripper_command_speed = int(round(min(0.9, gripper_delta_factor) * 255))
+                gripper_command_force = 1
             self.gripper.move(
                 gripper_command_pos, gripper_command_speed, gripper_command_force
             )
+            self._last_gripper_pos = gripper_target_pos
         self.robot.waitPeriod(t_start)
 
     def freedrive_enabled(self) -> bool:
@@ -165,11 +169,17 @@ class URRobot(Robot):
 
     def get_observations(self) -> Dict[str, np.ndarray]:
         joints = self.get_joint_state()
+        robot_vel = list(self.r_inter.getActualQd())
+        if self._use_gripper:
+            velocities = np.append(robot_vel, 0.0)
+            gripper_pos = np.array([joints[-1]], dtype=float)
+        else:
+            velocities = np.array(robot_vel, dtype=float)
+            gripper_pos = np.array([0.0], dtype=float)
         pos_quat = np.zeros(7)
-        gripper_pos = np.array([joints[-1]])
         return {
             "joint_positions": joints,
-            "joint_velocities": joints,
+            "joint_velocities": velocities,
             "ee_pos_quat": pos_quat,
             "gripper_position": gripper_pos,
         }

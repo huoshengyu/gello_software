@@ -42,16 +42,17 @@ class FakeGelloAgent(Agent):
         # Create a joint state which will be held when the GELLO is not engaged
         self.hold_state = None
         self.hold_state_saved = False
+        self._last_torque_mode = None
 
         if not rclpy.ok():
             rclpy.init()
-        self.node = rclpy.create_node("gello_agent_node")
+        self.node = rclpy.create_node("fake_gello_agent_node")
 
         # Create a publisher for the GELLO's joint state
         self.joint_pub = None
         if publish_joint_state:
             self.joint_pub = self.node.create_publisher(
-                JointState, "gello/joint_state", 10
+                JointState, "gello/joint_states", 10
             )
 
         # Create a subscriber for the fake GELLO inputs
@@ -63,6 +64,12 @@ class FakeGelloAgent(Agent):
         # Maintain a joint gain array so velocities can be scaled
         self.joint_gain = np.ones_like(self._robot.get_joint_state()) * 0.01
 
+    def _apply_torque_mode_if_changed(self, target_mode: np.ndarray) -> None:
+        target = np.asarray(target_mode, dtype=bool)
+        if self._last_torque_mode is None or not np.array_equal(self._last_torque_mode, target):
+            self._robot.set_torque_mode(target)
+            self._last_torque_mode = target.copy()
+
     def act(
         self,
         obs: Dict[str, np.ndarray],
@@ -71,10 +78,12 @@ class FakeGelloAgent(Agent):
         require_grip=True,
         goal=np.empty(7),
     ) -> np.ndarray:
+        if rclpy.ok():
+            rclpy.spin_once(self.node, timeout_sec=0.0)
         joint_state = self._robot.get_joint_state()  # Get GELLO joint state
         gripper_state = joint_state[-1]  # Get gripper closedness as a proportion [0,1]
         joint_msg = JointState()
-        joint_msg.position = joint_state
+        joint_msg.position = [float(v) for v in joint_state]
         if self.joint_pub:
             self.joint_pub.publish(joint_msg)
         try:
@@ -85,7 +94,7 @@ class FakeGelloAgent(Agent):
             if (
                 moveto
             ):  # (Be careful not to create a feedback loop between GELLO and follower robot)
-                self._robot.set_torque_mode(
+                self._apply_torque_mode_if_changed(
                     arm_only_torque
                 )  # Turn on the GELLO controller motors, not including gripper
                 self._robot.command_joint_state(
@@ -100,20 +109,21 @@ class FakeGelloAgent(Agent):
                     self.hold_state_saved = (
                         True  # Don't repeat this until hold is toggled off and on again
                     )
-                self._robot.set_torque_mode(
+                self._apply_torque_mode_if_changed(
                     arm_only_torque
                 )  # Turn on the GELLO controller motors, not including gripper
                 self._robot.command_joint_state(
                     self.hold_state
                 )  # Command GELLO to hold position
             else:
-                self._robot.set_torque_mode(
+                self._apply_torque_mode_if_changed(
                     all_off_torque
                 )  # Turn off all GELLO controller motors
                 self.hold_state_saved = False  # Be ready to save a new position next time hold is toggled on
         except Exception as e:
             print(e)
-            self._robot.set_torque_mode(
+            self._last_torque_mode = None
+            self._apply_torque_mode_if_changed(
                 np.zeros(len(self._robot._joint_ids), dtype=bool)
             )  # Turn off all GELLO controller motors
         return joint_state

@@ -94,10 +94,6 @@ def launch_robot_server(args: Args):
             from gello.robots.ur import URRobot
             robot = URRobot(robot_ip=args.robot_ip, no_gripper=args.no_gripper,
             		gripper_type="onrobot")
-            
-        elif args.robot == "ur_ros":
-            from gello.robots.ur_ros import URRobot
-            robot = URRobot(no_gripper=False, gripper_type="onrobot")
 
         elif args.robot == "trossen":
             from gello.robots.trossen import TrossenRobot

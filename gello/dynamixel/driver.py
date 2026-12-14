@@ -306,39 +306,44 @@ class DynamixelDriver(DynamixelDriverProtocol):
             )
         if not self._torque_enabled.any():
             raise RuntimeError("Torque must be enabled to set joint angles")
+        if self._is_fake:
+            self._fake_joint_angles = np.array(joint_angles, dtype=float)
+            return
 
-        for dxl_id, angle in zip(self._ids, joint_angles):
-            # Convert the angle to the appropriate value for the servo
-            position_value = int(angle * 2048 / np.pi)
-
-            # Allocate goal position value into byte array
-            param_goal_position = [
-                DXL_LOBYTE(DXL_LOWORD(position_value)),
-                DXL_HIBYTE(DXL_LOWORD(position_value)),
-                DXL_LOBYTE(DXL_HIWORD(position_value)),
-                DXL_HIBYTE(DXL_HIWORD(position_value)),
-            ]
-
-            # Add goal position value to the Syncwrite parameter storage
-            dxl_addparam_result = self._groupSyncWrite.addParam(
-                dxl_id, param_goal_position
-            )
-            if not dxl_addparam_result:
-                raise RuntimeError(
-                    f"Failed to set joint angle for Dynamixel with ID {dxl_id}"
-                )
-
-        # Syncwrite goal position
         with self._lock:
-            dxl_comm_result = self._groupSyncWrite.txPacket()
-            if dxl_comm_result != COMM_SUCCESS:
-                result_message = self._packetHandler.getTxRxResult(dxl_comm_result)
-                raise RuntimeError(
-                    f"Failed to syncwrite goal position: {result_message}"
-                )
+            self._groupSyncWrite.clearParam()
+            try:
+                for dxl_id, angle in zip(self._ids, joint_angles):
+                    # Convert the angle to the appropriate value for the servo
+                    position_value = int(angle * 2048 / np.pi)
 
-        # Clear syncwrite parameter storage
-        self._groupSyncWrite.clearParam()
+                    # Allocate goal position value into byte array
+                    param_goal_position = [
+                        DXL_LOBYTE(DXL_LOWORD(position_value)),
+                        DXL_HIBYTE(DXL_LOWORD(position_value)),
+                        DXL_LOBYTE(DXL_HIWORD(position_value)),
+                        DXL_HIBYTE(DXL_HIWORD(position_value)),
+                    ]
+
+                    # Add goal position value to the Syncwrite parameter storage
+                    dxl_addparam_result = self._groupSyncWrite.addParam(
+                        dxl_id, param_goal_position
+                    )
+                    if not dxl_addparam_result:
+                        raise RuntimeError(
+                            f"Failed to set joint angle for Dynamixel with ID {dxl_id}"
+                        )
+
+                # Syncwrite goal position
+                dxl_comm_result = self._groupSyncWrite.txPacket()
+                if dxl_comm_result != COMM_SUCCESS:
+                    result_message = self._packetHandler.getTxRxResult(dxl_comm_result)
+                    raise RuntimeError(
+                        f"Failed to syncwrite goal position: {result_message}"
+                    )
+            finally:
+                # Clear syncwrite parameter storage
+                self._groupSyncWrite.clearParam()
 
     def set_current(self, currents: Sequence[float]):
         if self._is_fake:
@@ -364,20 +369,23 @@ class DynamixelDriver(DynamixelDriverProtocol):
             )
 
         with self._lock:
-            for dxl_id, current in zip(self._ids, currents_array.tolist()):
-                current_value = int(current)
-                param_goal_current = [
-                    DXL_LOBYTE(current_value),
-                    DXL_HIBYTE(current_value),
-                ]
-                if not self._groupSyncWriteCurrent.addParam(dxl_id, param_goal_current):
-                    raise RuntimeError(
-                        f"Failed to set current for Dynamixel with ID {dxl_id}"
-                    )
-            dxl_comm_result = self._groupSyncWriteCurrent.txPacket()
-            if dxl_comm_result != COMM_SUCCESS:
-                raise RuntimeError("Failed to syncwrite goal current")
             self._groupSyncWriteCurrent.clearParam()
+            try:
+                for dxl_id, current in zip(self._ids, currents_array.tolist()):
+                    current_value = int(current)
+                    param_goal_current = [
+                        DXL_LOBYTE(current_value),
+                        DXL_HIBYTE(current_value),
+                    ]
+                    if not self._groupSyncWriteCurrent.addParam(dxl_id, param_goal_current):
+                        raise RuntimeError(
+                            f"Failed to set current for Dynamixel with ID {dxl_id}"
+                        )
+                dxl_comm_result = self._groupSyncWriteCurrent.txPacket()
+                if dxl_comm_result != COMM_SUCCESS:
+                    raise RuntimeError("Failed to syncwrite goal current")
+            finally:
+                self._groupSyncWriteCurrent.clearParam()
 
     def set_torque(self, torques: Sequence[float]):
         if self.torque_to_current_map is None:
@@ -392,12 +400,16 @@ class DynamixelDriver(DynamixelDriverProtocol):
         return self._torque_enabled
 
     def set_torque_mode(self, enable: Sequence[bool]):
+        if isinstance(enable, (bool, np.bool_)):
+            enable_seq = [bool(enable)] * len(self._ids)
+        else:
+            enable_seq = [bool(v) for v in enable]
         if self._is_fake:
-            self._torque_enabled = np.array(enable, dtype=bool)
+            self._torque_enabled = np.array(enable_seq, dtype=bool)
             return
 
         with self._lock:
-            for dxl_id, dxl_enable in zip(self._ids, enable):
+            for i, (dxl_id, dxl_enable) in enumerate(zip(self._ids, enable_seq)):
                 torque_value = TORQUE_ENABLE if dxl_enable else TORQUE_DISABLE
 
                 dxl_comm_result, dxl_error = self._packetHandler.write1ByteTxRx(
@@ -410,7 +422,7 @@ class DynamixelDriver(DynamixelDriverProtocol):
                         f"Failed to set torque mode for Dynamixel with ID {dxl_id}. Are the motors powered on?"
                     )
 
-                self._torque_enabled[dxl_id - 1] = dxl_enable
+                self._torque_enabled[i] = dxl_enable
 
     def set_operating_mode(self, mode: int):
         if self._is_fake:
@@ -459,6 +471,7 @@ class DynamixelDriver(DynamixelDriverProtocol):
                     result_message = self._packetHandler.getTxRxResult(dxl_comm_result)
                     print(f"Warning, read failed: {result_message}")
                     continue
+                read_ok = True
                 for i, dxl_id in enumerate(self._ids):
                     # velocity
                     if self._groupSyncRead.isAvailable(
@@ -472,9 +485,9 @@ class DynamixelDriver(DynamixelDriverProtocol):
                             velocity -= 0x100000000
                         _velocities[i] = velocity
                     else:
-                        raise RuntimeError(
-                            f"Failed to get velocity for Dynamixel with ID {dxl_id}"
-                        )
+                        print(f"Warning, failed to get velocity for Dynamixel ID {dxl_id}")
+                        read_ok = False
+                        break
                     # position
                     if self._groupSyncRead.isAvailable(
                         dxl_id, ADDR_PRESENT_POSITION, LEN_PRESENT_POSITION
@@ -487,11 +500,12 @@ class DynamixelDriver(DynamixelDriverProtocol):
                             angle -= 0x100000000
                         _joint_angles[i] = angle
                     else:
-                        raise RuntimeError(
-                            f"Failed to get joint angles for Dynamixel with ID {dxl_id}"
-                        )
-                self._joint_angles = _joint_angles
-                self._velocities = _velocities
+                        print(f"Warning, failed to get position for Dynamixel ID {dxl_id}")
+                        read_ok = False
+                        break
+                if read_ok:
+                    self._joint_angles = _joint_angles
+                    self._velocities = _velocities
             # self._groupSyncRead.clearParam()
 
     def get_positions_and_velocities(self) -> Tuple[np.ndarray, np.ndarray]:
@@ -586,8 +600,10 @@ class DynamixelDriver(DynamixelDriverProtocol):
             return
 
         self._stop_thread.set()
-        self._reading_thread.join()
-        self._portHandler.closePort()
+        if hasattr(self, "_reading_thread") and self._reading_thread.is_alive():
+            self._reading_thread.join(timeout=2.0)
+        if hasattr(self, "_portHandler"):
+            self._portHandler.closePort()
 
 
 def main():

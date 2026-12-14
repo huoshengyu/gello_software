@@ -86,9 +86,12 @@ class DynamixelRobot(Robot):
             assert current_joints.shape == start_joints.shape
             if gripper_config is not None:
                 current_arm_joints = current_joints[:-1]
-                start__arm_joints = start_joints[:-1]
+                start_arm_joints = start_joints[:-1]
+            else:
+                current_arm_joints = current_joints
+                start_arm_joints = start_joints
             for idx, (c_joint, s_joint, joint_offset) in enumerate(
-                zip(current_arm_joints, start__arm_joints, self._joint_offsets)
+                zip(current_arm_joints, start_arm_joints, self._joint_offsets)
             ):
                 new_joint_offsets.append(
                     np.pi
@@ -102,12 +105,14 @@ class DynamixelRobot(Robot):
             self._joint_offsets = np.array(new_joint_offsets)
 
             if not real:
-                # If fake, just set to have correct joint positions
-                # Bypasses torque on requirement. Compare to self.command_joint_state().
+                # If fake, initialize start joint angles via set_joints() with torque temporarily enabled.
                 corrected_start_joints = (
                     start_joints * self._joint_signs + self._joint_offsets
                 ).tolist()
-                self._driver._joint_angles = np.array(corrected_start_joints)
+                prev_torque = self._driver.torque_enabled()
+                self._driver.set_torque_mode(np.ones(len(self._joint_ids), dtype=bool))
+                self._driver.set_joints(corrected_start_joints)
+                self._driver.set_torque_mode(prev_torque)
 
     def num_dofs(self) -> int:
         return len(self._joint_ids)

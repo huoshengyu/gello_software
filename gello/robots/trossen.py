@@ -1,5 +1,5 @@
-# General Packages
 from typing import Dict
+import time
 import numpy as np
 
 # Interbotix/Trossen Packages
@@ -21,17 +21,22 @@ class TrossenRobot(Robot):
         gripper_type: str = "trossen",
     ):
 
-        [print("Launching Trossen %s..." % (robot_model))]
+        print("Launching Trossen %s..." % (robot_model))
         self.robot = None
-        while not self.robot:
+        last_exc = None
+        for attempt in range(10):
             try:
                 if not no_gripper:
                     self.robot = InterbotixManipulatorXS(robot_model, "arm", "gripper")
                 else:
                     self.robot = InterbotixManipulatorXS(robot_model, "arm")
+                break
             except Exception as e:
-                print(e)
-                print(robot_model)
+                last_exc = e
+                print(f"Trossen connect attempt {attempt + 1}/10 failed: {e}")
+                time.sleep(1.0)
+        if self.robot is None:
+            raise RuntimeError(f"Failed to connect to Trossen '{robot_model}'") from last_exc
 
         [print("connect") for _ in range(4)]
 
@@ -67,20 +72,19 @@ class TrossenRobot(Robot):
         Returns:
             T: The current state of the follower robot.
         """
-        # Copied with edits from interbotix_xs_modules
-        # interbotix_ros_toolboxes/interbotix_xs_toolbox/interbotix_xs_modules/src/interbotix_xs_modules/arm.py
-        robot_joints = [
-            self.robot.arm.core.joint_states.position[
-                self.robot.arm.core.js_index_map[name]
+        with self.robot.arm.core.js_mutex:
+            robot_joints = [
+                self.robot.arm.core.joint_states.position[
+                    self.robot.arm.core.js_index_map[name]
+                ]
+                for name in self.robot.arm.group_info.joint_names
             ]
-            for name in self.robot.arm.group_info.joint_names
-        ]
         if self._use_gripper:
             gripper_pos = self._get_gripper_pos()
             pos = np.append(robot_joints, gripper_pos)
         else:
             pos = robot_joints
-        return np.array(pos)
+        return np.array(pos, dtype=float)
 
     def command_joint_state(self, joint_state: np.ndarray) -> None:
         """Command the follower robot to a given state.
@@ -129,11 +133,24 @@ class TrossenRobot(Robot):
 
     def get_observations(self) -> Dict[str, np.ndarray]:
         joints = self.get_joint_state()
+        with self.robot.arm.core.js_mutex:
+            raw_vel = self.robot.arm.core.joint_states.velocity
+            arm_vel = [
+                raw_vel[self.robot.arm.core.js_index_map[name]]
+                if raw_vel and self.robot.arm.core.js_index_map[name] < len(raw_vel)
+                else 0.0
+                for name in self.robot.arm.group_info.joint_names
+            ]
+        if self._use_gripper:
+            velocities = np.append(arm_vel, 0.0)
+            gripper_pos = np.array([joints[-1]], dtype=float)
+        else:
+            velocities = np.array(arm_vel, dtype=float)
+            gripper_pos = np.array([0.0], dtype=float)
         pos_quat = np.zeros(7)
-        gripper_pos = np.array([joints[-1]])
         return {
             "joint_positions": joints,
-            "joint_velocities": joints,
+            "joint_velocities": velocities,
             "ee_pos_quat": pos_quat,
             "gripper_position": gripper_pos,
         }
