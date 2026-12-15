@@ -291,7 +291,9 @@ class GelloAgent(Agent):
 
     def _apply_torque_mode_if_changed(self, target_mode: np.ndarray) -> None:
         target = np.asarray(target_mode, dtype=bool)
-        if self._last_torque_mode is None or not np.array_equal(self._last_torque_mode, target):
+        if self._last_torque_mode is None or not np.array_equal(
+            self._last_torque_mode, target
+        ):
             self._robot.set_torque_mode(target)
             self._last_torque_mode = target.copy()
 

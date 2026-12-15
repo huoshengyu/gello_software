@@ -28,10 +28,14 @@ class URRobot(Robot):
                 break
             except Exception as e:
                 last_exc = e
-                print(f"RTDE connect attempt {attempt + 1}/{max_connect_retries} to {robot_ip} failed: {e}")
+                print(
+                    f"RTDE connect attempt {attempt + 1}/{max_connect_retries} to {robot_ip} failed: {e}"
+                )
                 time.sleep(1.0)
         if self.robot is None:
-            raise RuntimeError(f"Failed to connect RTDEControlInterface to {robot_ip}") from last_exc
+            raise RuntimeError(
+                f"Failed to connect RTDEControlInterface to {robot_ip}"
+            ) from last_exc
 
         self.r_inter = rtde_receive.RTDEReceiveInterface(robot_ip)
         self.gripper = None
@@ -133,7 +137,9 @@ class URRobot(Robot):
             max_pos = float(self.gripper.get_max_position())
             span = max(max_pos - min_pos, 1.0)
             if self._gripper_type == "onrobot":
-                gripper_command_pos = int(round(min_pos + (1.0 - gripper_target_pos) * span))
+                gripper_command_pos = int(
+                    round(min_pos + (1.0 - gripper_target_pos) * span)
+                )
                 gripper_command_speed = 0
                 gripper_command_force = 100  # 10.0 N in 0.1 N units (RG2-FT max 400)
             else:

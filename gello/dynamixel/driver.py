@@ -377,7 +377,9 @@ class DynamixelDriver(DynamixelDriverProtocol):
                         DXL_LOBYTE(current_value),
                         DXL_HIBYTE(current_value),
                     ]
-                    if not self._groupSyncWriteCurrent.addParam(dxl_id, param_goal_current):
+                    if not self._groupSyncWriteCurrent.addParam(
+                        dxl_id, param_goal_current
+                    ):
                         raise RuntimeError(
                             f"Failed to set current for Dynamixel with ID {dxl_id}"
                         )
@@ -485,7 +487,9 @@ class DynamixelDriver(DynamixelDriverProtocol):
                             velocity -= 0x100000000
                         _velocities[i] = velocity
                     else:
-                        print(f"Warning, failed to get velocity for Dynamixel ID {dxl_id}")
+                        print(
+                            f"Warning, failed to get velocity for Dynamixel ID {dxl_id}"
+                        )
                         read_ok = False
                         break
                     # position
@@ -500,7 +504,9 @@ class DynamixelDriver(DynamixelDriverProtocol):
                             angle -= 0x100000000
                         _joint_angles[i] = angle
                     else:
-                        print(f"Warning, failed to get position for Dynamixel ID {dxl_id}")
+                        print(
+                            f"Warning, failed to get position for Dynamixel ID {dxl_id}"
+                        )
                         read_ok = False
                         break
                 if read_ok:

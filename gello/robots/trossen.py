@@ -36,7 +36,9 @@ class TrossenRobot(Robot):
                 print(f"Trossen connect attempt {attempt + 1}/10 failed: {e}")
                 time.sleep(1.0)
         if self.robot is None:
-            raise RuntimeError(f"Failed to connect to Trossen '{robot_model}'") from last_exc
+            raise RuntimeError(
+                f"Failed to connect to Trossen '{robot_model}'"
+            ) from last_exc
 
         [print("connect") for _ in range(4)]
 
@@ -136,9 +138,11 @@ class TrossenRobot(Robot):
         with self.robot.arm.core.js_mutex:
             raw_vel = self.robot.arm.core.joint_states.velocity
             arm_vel = [
-                raw_vel[self.robot.arm.core.js_index_map[name]]
-                if raw_vel and self.robot.arm.core.js_index_map[name] < len(raw_vel)
-                else 0.0
+                (
+                    raw_vel[self.robot.arm.core.js_index_map[name]]
+                    if raw_vel and self.robot.arm.core.js_index_map[name] < len(raw_vel)
+                    else 0.0
+                )
                 for name in self.robot.arm.group_info.joint_names
             ]
         if self._use_gripper:

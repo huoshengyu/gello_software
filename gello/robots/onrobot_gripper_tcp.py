@@ -124,7 +124,9 @@ class OnRobotGripper:
             return {"slave": target_id}
         return {"unit": target_id}
 
-    def connect(self, hostname: str, port: Union[int, str], socket_timeout: float = 10.0) -> bool:
+    def connect(
+        self, hostname: str, port: Union[int, str], socket_timeout: float = 10.0
+    ) -> bool:
         """Connects to the client device (gripper).
 
         Args:
@@ -191,8 +193,14 @@ class OnRobotGripper:
             response = self.client.read_holding_registers(
                 address=self.REG[variable], count=1, **unit_kw
             )
-        if response is None or response.isError() or not getattr(response, "registers", None):
-            raise RuntimeError(f"Failed to read RG2-FT register '{variable}' ({self.REG[variable]})")
+        if (
+            response is None
+            or response.isError()
+            or not getattr(response, "registers", None)
+        ):
+            raise RuntimeError(
+                f"Failed to read RG2-FT register '{variable}' ({self.REG[variable]})"
+            )
         return int(response.registers[0])
 
     def _reset(self, timeout_s: float = 5.0) -> None:
@@ -292,7 +300,9 @@ class OnRobotGripper:
             raise RuntimeError(f"Calibration failed opening to start: {str(status)}")
 
         # try to close as far as possible, and record the minimum (closed) width
-        position, status = self.move_and_wait_for_pos(self.get_closed_position(), 64, 100)
+        position, status = self.move_and_wait_for_pos(
+            self.get_closed_position(), 64, 100
+        )
         if self._get_var("GripDetected"):
             raise RuntimeError(
                 f"Calibration failed because of an object: {str(status)}"
@@ -398,7 +408,9 @@ class OnRobotGripper:
         assert self.client is not None
         message = [2]
         restart_address = 63
-        unit_kw = self._modbus_unit_kwarg(self.client.write_registers, unit_id=restart_address)
+        unit_kw = self._modbus_unit_kwarg(
+            self.client.write_registers, unit_id=restart_address
+        )
 
         # Sending [2] to address 0x0 resets compute box (address 63) power cycle
         with self.lock:
