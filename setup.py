@@ -14,7 +14,7 @@ setuptools.setup(
     url="https://github.com/wuphilipp/gello_software",
     packages=setuptools.find_packages(),
     data_files=[
-        ('README.md', ['README.md']),
+        ("README.md", ["README.md"]),
     ],
     classifiers=[
         "Programming Language :: Python :: 3",

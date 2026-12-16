@@ -30,7 +30,7 @@ def main():
 
     # By default, socat will create a pty in /dev/pts/N with n being an increasing number.
     # Additionally, a symlink at the given location will be created. Use an absolute path here.
-    local_device = '/tmp/ttyUR'
+    local_device = "/tmp/ttyUR"
 
     print("Remote device is available at '" + local_device + "'")
 
@@ -48,5 +48,5 @@ def main():
     subprocess.call(cmd)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
