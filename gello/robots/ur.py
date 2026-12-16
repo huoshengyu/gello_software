@@ -130,26 +130,33 @@ class URRobot(Robot):
             gripper_current_pos = self._last_gripper_pos
             gripper_target_pos = float(np.clip(joint_state[-1], 0.0, 1.0))
             gripper_delta_pos = gripper_target_pos - gripper_current_pos
-            gripper_delta_factor = np.sin(
-                np.clip(abs(gripper_delta_pos * 1.1) - 0.10, 0, 1) * np.pi / 2
-            )
-            min_pos = float(self.gripper.get_min_position())
-            max_pos = float(self.gripper.get_max_position())
-            span = max(max_pos - min_pos, 1.0)
-            if self._gripper_type == "onrobot":
-                gripper_command_pos = int(
-                    round(min_pos + (1.0 - gripper_target_pos) * span)
+            if abs(gripper_delta_pos) > 1e-3:
+                gripper_delta_factor = np.sin(
+                    np.clip(abs(gripper_delta_pos * 1.1) - 0.10, 0, 1) * np.pi / 2
                 )
-                gripper_command_speed = 0
-                gripper_command_force = 100  # 10.0 N in 0.1 N units (RG2-FT max 400)
-            else:
-                gripper_command_pos = int(round(min_pos + gripper_target_pos * span))
-                gripper_command_speed = int(round(min(0.9, gripper_delta_factor) * 255))
-                gripper_command_force = 1
-            self.gripper.move(
-                gripper_command_pos, gripper_command_speed, gripper_command_force
-            )
-            self._last_gripper_pos = gripper_target_pos
+                min_pos = float(self.gripper.get_min_position())
+                max_pos = float(self.gripper.get_max_position())
+                span = max(max_pos - min_pos, 1.0)
+                if self._gripper_type == "onrobot":
+                    gripper_command_pos = int(
+                        round(min_pos + (1.0 - gripper_target_pos) * span)
+                    )
+                    gripper_command_speed = 0
+                    gripper_command_force = (
+                        100  # 10.0 N in 0.1 N units (RG2-FT max 400)
+                    )
+                else:
+                    gripper_command_pos = int(
+                        round(min_pos + gripper_target_pos * span)
+                    )
+                    gripper_command_speed = int(
+                        round(min(0.9, gripper_delta_factor) * 255)
+                    )
+                    gripper_command_force = 1
+                self.gripper.move(
+                    gripper_command_pos, gripper_command_speed, gripper_command_force
+                )
+                self._last_gripper_pos = gripper_target_pos
         self.robot.waitPeriod(t_start)
 
     def freedrive_enabled(self) -> bool:

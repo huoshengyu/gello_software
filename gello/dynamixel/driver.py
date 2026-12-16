@@ -142,7 +142,11 @@ class FakeDynamixelDriver(DynamixelDriverProtocol):
         return self._torque_enabled
 
     def set_torque_mode(self, enable: Sequence[bool]):
-        self._torque_enabled = np.array(enable, dtype=bool)
+        arr = np.asarray(enable, dtype=bool)
+        if arr.ndim == 0:
+            self._torque_enabled = np.full(len(self._ids), bool(arr), dtype=bool)
+        else:
+            self._torque_enabled = arr
 
     def get_joints(self) -> np.ndarray:
         return self._joint_angles.copy()

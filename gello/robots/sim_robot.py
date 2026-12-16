@@ -264,7 +264,12 @@ class MujocoRobotServer:
                     time.sleep(time_until_next_step)
 
     def stop(self) -> None:
-        self._zmq_server_thread.join()
+        self._zmq_server.stop()
+        if self._zmq_server_thread.is_alive():
+            self._zmq_server_thread.join(timeout=2.0)
+
+    def close(self) -> None:
+        self.stop()
 
     def __del__(self) -> None:
         self.stop()

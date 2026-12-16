@@ -76,8 +76,9 @@ class RobotiqGripper:
 
     def disconnect(self) -> None:
         """Closes the connection with the gripper."""
-        assert self.socket is not None
-        self.socket.close()
+        if self.socket is not None:
+            self.socket.close()
+            self.socket = None
 
     def _set_vars(self, var_dict: OrderedDict[str, Union[int, float]]):
         """Sends the appropriate command via socket to set the value of n variables, and waits for its 'ack' response.
@@ -121,6 +122,8 @@ class RobotiqGripper:
             self.socket.sendall(cmd.encode(self.ENCODING))
             data = self.socket.recv(1024)
 
+        if not data:
+            raise ConnectionError("Robotiq gripper socket closed during _get_var")
         # expect data of the form 'VAR x', where VAR is an echo of the variable name, and X the value
         # note some special variables (like FLT) may send 2 bytes, instead of an integer. We assume integer here
         var_name, value_str = data.decode(self.ENCODING).split()
@@ -135,70 +138,38 @@ class RobotiqGripper:
     def _is_ack(data: str):
         return data == b"ack"
 
-    def _reset(self):
-        """Reset the gripper.
-
-        The following code is executed in the corresponding script function
-        def rq_reset(gripper_socket="1"):
-            rq_set_var("ACT", 0, gripper_socket)
-            rq_set_var("ATR", 0, gripper_socket)
-
-            while(not rq_get_var("ACT", 1, gripper_socket) == 0 or not rq_get_var("STA", 1, gripper_socket) == 0):
-                rq_set_var("ACT", 0, gripper_socket)
-                rq_set_var("ATR", 0, gripper_socket)
-                sync()
-            end
-
-            sleep(0.5)
-        end
-        """
+    def _reset(self, timeout_s: float = 5.0):
+        """Reset the gripper."""
         self._set_var(self.ACT, 0)
         self._set_var(self.ATR, 0)
+        deadline = time.monotonic() + timeout_s
         while not self._get_var(self.ACT) == 0 or not self._get_var(self.STA) == 0:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Timed out waiting for Robotiq gripper reset.")
             self._set_var(self.ACT, 0)
             self._set_var(self.ATR, 0)
+            time.sleep(0.01)
         time.sleep(0.5)
 
-    def activate(self, auto_calibrate: bool = True):
+    def activate(self, auto_calibrate: bool = True, timeout_s: float = 5.0):
         """Resets the activation flag in the gripper, and sets it back to one, clearing previous fault flags.
 
         :param auto_calibrate: Whether to calibrate the minimum and maximum positions based on actual motion.
-
-        The following code is executed in the corresponding script function
-        def rq_activate(gripper_socket="1"):
-            if (not rq_is_gripper_activated(gripper_socket)):
-                rq_reset(gripper_socket)
-
-                while(not rq_get_var("ACT", 1, gripper_socket) == 0 or not rq_get_var("STA", 1, gripper_socket) == 0):
-                    rq_reset(gripper_socket)
-                    sync()
-                end
-
-                rq_set_var("ACT",1, gripper_socket)
-            end
-        end
-
-        def rq_activate_and_wait(gripper_socket="1"):
-            if (not rq_is_gripper_activated(gripper_socket)):
-                rq_activate(gripper_socket)
-                sleep(1.0)
-
-                while(not rq_get_var("ACT", 1, gripper_socket) == 1 or not rq_get_var("STA", 1, gripper_socket) == 3):
-                    sleep(0.1)
-                end
-
-                sleep(0.5)
-            end
-        end
         """
         if not self.is_active():
-            self._reset()
+            self._reset(timeout_s=timeout_s)
+            deadline = time.monotonic() + timeout_s
             while not self._get_var(self.ACT) == 0 or not self._get_var(self.STA) == 0:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Timed out waiting for Robotiq deactivation.")
                 time.sleep(0.01)
 
             self._set_var(self.ACT, 1)
             time.sleep(1.0)
+            deadline = time.monotonic() + timeout_s
             while not self._get_var(self.ACT) == 1 or not self._get_var(self.STA) == 3:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Timed out waiting for Robotiq activation.")
                 time.sleep(0.01)
 
         # auto-calibrate position range if desired
@@ -307,7 +278,7 @@ class RobotiqGripper:
         return succ, clip_pos
 
     def move_and_wait_for_pos(
-        self, position: int, speed: int, force: int
+        self, position: int, speed: int, force: int, timeout_s: float = 5.0
     ) -> Tuple[int, ObjectStatus]:  # noqa
         """Sends commands to start moving towards the given position, with the specified speed and force, and then waits for the move to complete.
 
@@ -326,8 +297,11 @@ class RobotiqGripper:
         if not set_ok:
             raise RuntimeError("Failed to set variables for move.")
 
+        deadline = time.monotonic() + timeout_s
         # wait until the gripper acknowledges that it will try to go to the requested position
         while self._get_var(self.PRE) != cmd_pos:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Timed out waiting for Robotiq PRE acknowledgement.")
             time.sleep(0.001)
 
         # wait until not moving
@@ -335,6 +309,9 @@ class RobotiqGripper:
         while (
             RobotiqGripper.ObjectStatus(cur_obj) == RobotiqGripper.ObjectStatus.MOVING
         ):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Timed out waiting for Robotiq move to complete.")
+            time.sleep(0.005)
             cur_obj = self._get_var(self.OBJ)
 
         # report the actual position and the object status

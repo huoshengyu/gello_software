@@ -379,9 +379,10 @@ class OnRobotGripper:
             raise RuntimeError("Failed to set variables for move.")
 
         deadline = time.monotonic() + timeout_s
-        # wait until the gripper acknowledges that it will try to go to the requested position
+        ack_deadline = min(deadline, time.monotonic() + 0.15)
+        # Wait briefly for gripper Busy assertion (avoids full timeout on no-op moves)
         while not self._get_var("Busy"):
-            if time.monotonic() >= deadline:
+            if time.monotonic() >= ack_deadline:
                 break
             time.sleep(0.001)
 

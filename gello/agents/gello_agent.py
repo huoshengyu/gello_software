@@ -77,10 +77,9 @@ PORT_CONFIG_MAP: Dict[str, DynamixelRobotConfig] = {
         ],
         joint_signs=(1, -1, -1, -1, 1, 1),
         gripper_config=(
-            7,
             -30,
             24,
-        ),  # Reversed: now starts open (-30) and closes on press (24)
+        ),  # Reversed: starts open (-30 deg) and closes on press (24 deg)
     ),
     # # Left UR
     # "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FT7WBEIA-if00-port0": DynamixelRobotConfig(

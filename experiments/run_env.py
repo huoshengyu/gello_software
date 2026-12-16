@@ -63,7 +63,9 @@ def main(args):
     env = RobotEnv(robot_client, control_rate_hz=args.hz, camera_dict=camera_clients)
 
     agent_cfg = {}
-    reset_joints = np.array(args.start_joints) if args.start_joints is not None else None
+    reset_joints = (
+        np.array(args.start_joints) if args.start_joints is not None else None
+    )
     # Handle bimanual agent/controller case
     if args.bimanual:
         if args.agent == "gello":
@@ -153,21 +155,18 @@ def main(args):
                 "start_joints": args.start_joints,
             }
             if args.start_joints is None:
-                print("Using default starting joint states for robot type: " + args.robot_type)
+                print(
+                    "Using default starting joint states for robot type: "
+                    + args.robot_type
+                )
                 # UR5e arched home position
                 if args.robot_type == "ur" or args.robot_type == "sim_ur":
-                    reset_joints = np.deg2rad(
-                        [180, -90, 90, -90, -90, 0, 0]
-                    )
+                    reset_joints = np.deg2rad([180, -90, 90, -90, -90, 0, 0])
                 # Trossen sleep position, adjusted for GELLO sleep pose
                 elif args.robot_type == "trossen" or args.robot_type == "sim_trossen":
-                    reset_joints = np.deg2rad(
-                        [0, -97.559, 82.617, 0, 57.129, 0, 0]
-                    )
+                    reset_joints = np.deg2rad([0, -97.559, 82.617, 0, 57.129, 0, 0])
                 else:
-                    reset_joints = np.deg2rad(
-                        [180, -90, 90, -90, -90, 0, 0]
-                    )
+                    reset_joints = np.deg2rad([180, -90, 90, -90, -90, 0, 0])
                 print(reset_joints)
             else:
                 reset_joints = np.array(args.start_joints)
@@ -181,21 +180,18 @@ def main(args):
                 "start_joints": args.start_joints,
             }
             if args.start_joints is None:
-                print("Using default starting joint states for robot type: " + args.robot_type)
+                print(
+                    "Using default starting joint states for robot type: "
+                    + args.robot_type
+                )
                 # UR5e arched home position
                 if args.robot_type == "ur" or args.robot_type == "sim_ur":
-                    reset_joints = np.deg2rad(
-                        [180, -90, 90, -90, -90, 0, 0]
-                    )
+                    reset_joints = np.deg2rad([180, -90, 90, -90, -90, 0, 0])
                 # Trossen sleep position, adjusted for GELLO sleep pose
                 elif args.robot_type == "trossen" or args.robot_type == "sim_trossen":
-                    reset_joints = np.deg2rad(
-                        [0, -97.559, 82.617, 0, 57.129, 0, 0]
-                    )
+                    reset_joints = np.deg2rad([0, -97.559, 82.617, 0, 57.129, 0, 0])
                 else:
-                    reset_joints = np.deg2rad(
-                        [180, -90, 90, -90, -90, 0, 0]
-                    )
+                    reset_joints = np.deg2rad([180, -90, 90, -90, -90, 0, 0])
                 print(reset_joints)
             else:
                 reset_joints = np.array(args.start_joints)
@@ -220,7 +216,7 @@ def main(args):
             raise NotImplementedError("add your imitation policy here if there is one")
         else:
             raise ValueError("Invalid agent name")
-        
+
     agent = instantiate_from_dict(agent_cfg)
     # Start agent
     try:
@@ -242,7 +238,7 @@ def main(args):
             start_pos = reset_joints
             gello_pos = agent.act(env.get_obs())
             print(gello_pos)
-            start_pos = start_pos[0:len(gello_pos)]
+            start_pos = start_pos[0 : len(gello_pos)]
 
             # Ensure start position and joint position have same dimensions
             print(f"Start pos: {len(start_pos)}", f"Joints: {len(gello_pos)}")
@@ -265,35 +261,59 @@ def main(args):
                     print(
                         f"joint[{i}]: \t delta: {(gello_pos[i] - start_pos[i]):4.3f} , leader: \t{gello_pos[i]:4.3f} , startpos: \t{start_pos[i]:4.3f}"
                     )
-                agent._robot.set_torque_mode(np.zeros(len(agent._robot._joint_ids), dtype=bool))
+                if hasattr(agent, "_robot") and hasattr(
+                    agent._robot, "set_torque_mode"
+                ):
+                    agent._robot.set_torque_mode(
+                        np.zeros(len(agent._robot._joint_ids), dtype=bool)
+                    )
                 return
 
             # Move GELLO to start position
             start_move_time = 4.0  # seconds
-            start_move_steps = int(start_move_time * env._rate.rate)  # Get steps based on time allotted
+            start_move_steps = int(
+                start_move_time * env._rate.rate
+            )  # Get steps based on time allotted
             print(start_move_steps)
             delta_limit_per_second = np.pi / 8  # Desired max radians/sec
             obs = env.get_obs()
             start_joints = agent.act(obs)  # Initialize array of GELLO joints
             command_joints = start_pos  # Use start pos as target position for GELLO
-            command_joints = command_joints[0:len(start_joints)]
+            command_joints = command_joints[0 : len(start_joints)]
             joint_delta = command_joints - start_joints
             max_joint_delta = max(np.abs(joint_delta).max(), 0.000001)
-            delta_proportion_per_second = min(1.0, abs(delta_limit_per_second / max_joint_delta))  # Scale command to obey delta limit per step
+            delta_proportion_per_second = min(
+                1.0, abs(delta_limit_per_second / max_joint_delta)
+            )  # Scale command to obey delta limit per step
 
-            print("Start GELLO move")
-            start_time = datetime.datetime.now()
-            while (datetime.datetime.now() - start_time).total_seconds() < start_move_time / 2:
-                obs = env.get_obs()
-                seconds_elapsed = (datetime.datetime.now() - start_time).total_seconds()
-                delta_proportion_total = min(1.0, abs(delta_proportion_per_second * seconds_elapsed))  # Find target progress toward final target position
-                delta = joint_delta * delta_proportion_total  # Find current target position
-                action = agent.act(obs, moveto=True, goal=(start_joints + delta))  # Command GELLO to move with scaled command, get GELLO position for next loop
-                env._rate.sleep()
+            import inspect
 
-            end_time = datetime.datetime.now()
-            elapsed_time = end_time - start_time
-            print(elapsed_time)
+            supports_moveto = "moveto" in inspect.signature(agent.act).parameters
+            supports_hold = "hold" in inspect.signature(agent.act).parameters
+            if supports_moveto and supports_hold:
+                print("Start GELLO move")
+                start_time = datetime.datetime.now()
+                while (
+                    datetime.datetime.now() - start_time
+                ).total_seconds() < start_move_time / 2:
+                    obs = env.get_obs()
+                    seconds_elapsed = (
+                        datetime.datetime.now() - start_time
+                    ).total_seconds()
+                    delta_proportion_total = min(
+                        1.0, abs(delta_proportion_per_second * seconds_elapsed)
+                    )  # Find target progress toward final target position
+                    delta = (
+                        joint_delta * delta_proportion_total
+                    )  # Find current target position
+                    action = agent.act(
+                        obs, moveto=True, goal=(start_joints + delta)
+                    )  # Command GELLO to move with scaled command, get GELLO position for next loop
+                    env._rate.sleep()
+
+                end_time = datetime.datetime.now()
+                elapsed_time = end_time - start_time
+                print(elapsed_time)
 
             # Move follower robot to GELLO while GELLO holds position
             print("Start Robot move")
@@ -301,20 +321,34 @@ def main(args):
             previous_step_time = datetime.datetime.now()
             obs = env.get_obs()
             current_joints = obs["joint_positions"]
-            while (datetime.datetime.now() - start_time).total_seconds() < start_move_time / 2:
+            while (
+                datetime.datetime.now() - start_time
+            ).total_seconds() < start_move_time / 2:
                 current_step_time = datetime.datetime.now()
-                seconds_elapsed_this_step = (current_step_time - previous_step_time).total_seconds()
+                seconds_elapsed_this_step = (
+                    current_step_time - previous_step_time
+                ).total_seconds()
                 previous_step_time = current_step_time
-                delta_limit_this_step = delta_limit_per_second * seconds_elapsed_this_step
+                delta_limit_this_step = (
+                    delta_limit_per_second * seconds_elapsed_this_step
+                )
                 obs = env.get_obs()
-                command_joints = agent.act(obs, hold=True)  # Command GELLO to hold position, use GELLO position as target
-                command_joints = command_joints[0:len(current_joints)]
+                command_joints = (
+                    agent.act(obs, hold=True) if supports_hold else agent.act(obs)
+                )  # Command GELLO to hold position, use GELLO position as target
+                command_joints = command_joints[0 : len(current_joints)]
                 delta = command_joints - current_joints
                 max_joint_delta = np.abs(delta).max()
                 if max_joint_delta > delta_limit_this_step:
-                    delta = (delta / max_joint_delta) * delta_limit_this_step  # Scale command to obey delta limit per step
-                env.step(current_joints + delta)  # Command follower robot to move with scaled command
-                current_joints = current_joints + delta  # Update current joints to continue stepping closer to target
+                    delta = (
+                        delta / max_joint_delta
+                    ) * delta_limit_this_step  # Scale command to obey delta limit per step
+                env.step(
+                    current_joints + delta
+                )  # Command follower robot to move with scaled command
+                current_joints = (
+                    current_joints + delta
+                )  # Update current joints to continue stepping closer to target
 
             end_time = datetime.datetime.now()
             elapsed_time = end_time - start_time
@@ -324,7 +358,7 @@ def main(args):
             obs = env.get_obs()
             joints = obs["joint_positions"]
             action = agent.act(obs)
-            action = action[0:len(joints)]
+            action = action[0 : len(joints)]
 
             # Limit distance of controller from robot (Post-move)
             abs_deltas = np.abs(action - joints)[:6]
@@ -338,9 +372,12 @@ def main(args):
                     print(
                         f"Joint [{j}]: \t delta: {action[j] - joints[j]} , leader: \t{action[j]} , follower: \t{joints[j]}"
                     )
-                agent._robot.set_torque_mode(
-                    np.zeros(len(agent._robot._joint_ids), dtype=bool)
-                )
+                if hasattr(agent, "_robot") and hasattr(
+                    agent._robot, "set_torque_mode"
+                ):
+                    agent._robot.set_torque_mode(
+                        np.zeros(len(agent._robot._joint_ids), dtype=bool)
+                    )
                 return
 
         from gello.utils.control_utils import SaveInterface, run_control_loop
@@ -355,7 +392,10 @@ def main(args):
     except KeyboardInterrupt:
         # Turn off all GELLO controller motors
         print("Shutting off GELLO motors")
-        agent._robot.set_torque_mode(np.zeros(len(agent._robot._joint_ids), dtype=bool))
+        if hasattr(agent, "_robot") and hasattr(agent._robot, "set_torque_mode"):
+            agent._robot.set_torque_mode(
+                np.zeros(len(agent._robot._joint_ids), dtype=bool)
+            )
 
 
 if __name__ == "__main__":
