@@ -172,8 +172,10 @@ class MujocoRobotServer:
 
         self._num_joints = self._model.nu
 
+        self._state_lock = threading.Lock()
         self._joint_state = np.zeros(self._num_joints)
-        self._joint_cmd = self._joint_state
+        self._joint_cmd = self._joint_state.copy()
+        self._viewer = None
 
         self._zmq_server = ZMQRobotServer(robot=self, host=host, port=port)
         self._zmq_server_thread = ZMQServerThread(self._zmq_server)
@@ -186,7 +188,8 @@ class MujocoRobotServer:
         return self._num_joints
 
     def get_joint_state(self) -> np.ndarray:
-        return self._joint_state
+        with self._state_lock:
+            return self._joint_state.copy()
 
     def command_joint_state(self, joint_state: np.ndarray) -> None:
         assert len(joint_state) == self._num_joints, (
@@ -196,13 +199,13 @@ class MujocoRobotServer:
         if self._has_gripper:
             _joint_state = joint_state.copy()
             _joint_state[-1] = _joint_state[-1] * 255
-            self._joint_cmd = _joint_state
         elif self._robot == "sim_trossen":
             _joint_state = joint_state.copy()
             _joint_state[-1] = _joint_state[-1] / 20
-            self._joint_cmd = _joint_state
         else:
-            self._joint_cmd = joint_state.copy()
+            _joint_state = joint_state.copy()
+        with self._state_lock:
+            self._joint_cmd = _joint_state
 
     def freedrive_enabled(self) -> bool:
         return True
@@ -211,23 +214,24 @@ class MujocoRobotServer:
         pass
 
     def get_observations(self) -> Dict[str, np.ndarray]:
-        joint_positions = self._data.qpos.copy()[: self._num_joints]
-        joint_velocities = self._data.qvel.copy()[: self._num_joints]
-        ee_site = "attachment_site"
-        try:
-            ee_pos = self._data.site_xpos.copy()[
-                mujoco.mj_name2id(self._model, 6, ee_site)
-            ]
-            ee_mat = self._data.site_xmat.copy()[
-                mujoco.mj_name2id(self._model, 6, ee_site)
-            ]
-            ee_quat = np.zeros(4)
-            mujoco.mju_mat2Quat(ee_quat, ee_mat)
-        except Exception:
-            ee_pos = np.zeros(3)
-            ee_quat = np.zeros(4)
-            ee_quat[0] = 1
-        gripper_pos = self._data.qpos.copy()[self._num_joints - 1]
+        with self._state_lock:
+            joint_positions = self._data.qpos.copy()[: self._num_joints]
+            joint_velocities = self._data.qvel.copy()[: self._num_joints]
+            ee_site = "attachment_site"
+            try:
+                ee_pos = self._data.site_xpos.copy()[
+                    mujoco.mj_name2id(self._model, 6, ee_site)
+                ]
+                ee_mat = self._data.site_xmat.copy()[
+                    mujoco.mj_name2id(self._model, 6, ee_site)
+                ]
+                ee_quat = np.zeros(4)
+                mujoco.mju_mat2Quat(ee_quat, ee_mat)
+            except Exception:
+                ee_pos = np.zeros(3)
+                ee_quat = np.zeros(4)
+                ee_quat[0] = 1
+            gripper_pos = self._data.qpos.copy()[self._num_joints - 1]
         return {
             "joint_positions": joint_positions,
             "joint_velocities": joint_velocities,
@@ -239,19 +243,21 @@ class MujocoRobotServer:
         # start the zmq server
         self._zmq_server_thread.start()
         with mujoco.viewer.launch_passive(self._model, self._data) as viewer:
+            self._viewer = viewer
             viewer.opt.flags[mujoco.mjtVisFlag.mjVIS_CONTACTPOINT] = True
             while viewer.is_running():
                 step_start = time.time()
 
-                # mj_step can be replaced with code that also evaluates
-                # a policy and applies a control signal before stepping the physics.
-                self._data.ctrl[:] = self._joint_cmd
-                # self._data.qpos[:] = self._joint_cmd
-                mujoco.mj_step(self._model, self._data)
-                self._joint_state = self._data.qpos.copy()[: self._num_joints]
+                with self._state_lock:
+                    self._data.ctrl[:] = self._joint_cmd
+                    mujoco.mj_step(self._model, self._data)
+                    self._joint_state = self._data.qpos.copy()[: self._num_joints]
+                    joint_snapshot = (
+                        self._joint_state.copy() if self._print_joints else None
+                    )
 
-                if self._print_joints:
-                    print(self._joint_state)
+                if joint_snapshot is not None:
+                    print(joint_snapshot)
 
                 # Pick up changes to the physics state, apply perturbations, update options from GUI.
                 viewer.sync()
@@ -262,11 +268,20 @@ class MujocoRobotServer:
                 )
                 if time_until_next_step > 0:
                     time.sleep(time_until_next_step)
+            self._viewer = None
 
     def stop(self) -> None:
-        self._zmq_server.stop()
-        if self._zmq_server_thread.is_alive():
-            self._zmq_server_thread.join(timeout=2.0)
+        viewer = getattr(self, "_viewer", None)
+        if viewer is not None:
+            try:
+                viewer.close()
+            except Exception:
+                pass
+        if getattr(self, "_zmq_server", None) is not None:
+            self._zmq_server.stop()
+        thread = getattr(self, "_zmq_server_thread", None)
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
 
     def close(self) -> None:
         self.stop()

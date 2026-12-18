@@ -514,28 +514,41 @@ class DynamixelDriver(DynamixelDriverProtocol):
                         read_ok = False
                         break
                 if read_ok:
-                    self._joint_angles = _joint_angles
-                    self._velocities = _velocities
+                    with self._lock:
+                        self._joint_angles = _joint_angles
+                        self._velocities = _velocities
             # self._groupSyncRead.clearParam()
+
+    def _wait_for_initial_state(
+        self, require_velocities: bool = False, timeout: float = 5.0
+    ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+        deadline = time.monotonic() + timeout
+        while not self._stop_thread.is_set():
+            with self._lock:
+                angles = self._joint_angles
+                vels = self._velocities
+                if angles is not None and (not require_velocities or vels is not None):
+                    return angles.copy(), (vels.copy() if vels is not None else None)
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Timed out waiting for initial Dynamixel state.")
+            time.sleep(0.05)
+        raise RuntimeError("Dynamixel driver stopped before reading initial state.")
 
     def get_positions_and_velocities(self) -> Tuple[np.ndarray, np.ndarray]:
         if self._is_fake:
             return self._fake_joint_angles.copy(), self._fake_velocities.copy()
-        while self._joint_angles is None or self._velocities is None:
-            time.sleep(0.1)
-        positions_in_radians = self._joint_angles.copy() / 2048.0 * np.pi
-        velocities_in_units = self._velocities.copy() * 0.229 * 2 * np.pi / 60
+        angles, vels = self._wait_for_initial_state(require_velocities=True)
+        assert vels is not None
+        positions_in_radians = angles / 2048.0 * np.pi
+        velocities_in_units = vels * 0.229 * 2 * np.pi / 60
         return positions_in_radians, velocities_in_units
 
     def get_joints(self) -> np.ndarray:
         if self._is_fake:
             return self._fake_joint_angles.copy()
 
-        # Return a copy of the joint_angles array to avoid race conditions
-        while self._joint_angles is None:
-            time.sleep(0.1)
-        _j = self._joint_angles.copy()
-        return _j / 2048.0 * np.pi
+        angles, _ = self._wait_for_initial_state(require_velocities=False)
+        return angles / 2048.0 * np.pi
 
     def get_positions(self) -> np.ndarray:
         return self.get_joints()

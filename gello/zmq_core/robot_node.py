@@ -31,35 +31,43 @@ class ZMQServerRobot:
     def serve(self) -> None:
         """Serve the leader robot state over ZMQ."""
         self._socket.setsockopt(zmq.RCVTIMEO, 1000)  # Set timeout to 1000 ms
-        while not self._stop_event.is_set():
-            try:
-                # Wait for next request from client
-                message = self._socket.recv()
-                request = pickle.loads(message)
+        try:
+            while not self._stop_event.is_set():
+                try:
+                    # Wait for next request from client
+                    message = self._socket.recv()
+                    request = pickle.loads(message)
 
-                # Call the appropriate method based on the request
-                method = request.get("method")
-                args = request.get("args", {})
-                result: Any
-                if method == "num_dofs":
-                    result = self._robot.num_dofs()
-                elif method == "get_joint_state":
-                    result = self._robot.get_joint_state()
-                elif method == "command_joint_state":
-                    result = self._robot.command_joint_state(**args)
-                elif method == "get_observations":
-                    result = self._robot.get_observations()
-                else:
-                    result = {"error": "Invalid method"}
-                    print(result)
-                    raise NotImplementedError(
-                        f"Invalid method: {method}, {args, result}"
-                    )
+                    # Call the appropriate method based on the request
+                    method = request.get("method")
+                    args = request.get("args", {})
+                    result: Any
+                    if method == "num_dofs":
+                        result = self._robot.num_dofs()
+                    elif method == "get_joint_state":
+                        result = self._robot.get_joint_state()
+                    elif method == "command_joint_state":
+                        result = self._robot.command_joint_state(**args)
+                    elif method == "get_observations":
+                        result = self._robot.get_observations()
+                    else:
+                        result = {"error": "Invalid method"}
+                        print(result)
+                        raise NotImplementedError(
+                            f"Invalid method: {method}, {args, result}"
+                        )
 
-                self._socket.send(pickle.dumps(result))
-            except zmq.Again:
-                # Timeout occurred - don't spam the console
-                pass
+                    self._socket.send(pickle.dumps(result))
+                except zmq.Again:
+                    # Timeout occurred - don't spam the console
+                    pass
+                except zmq.ZMQError:
+                    if self._stop_event.is_set():
+                        break
+                    raise
+        finally:
+            self._socket.close(linger=0)
+            self._context.term()
 
     def stop(self) -> None:
         """Signal the server to stop serving."""

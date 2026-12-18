@@ -71,8 +71,8 @@ class RobotiqGripper:
         """
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         assert self.socket is not None
-        self.socket.connect((hostname, port))
         self.socket.settimeout(socket_timeout)
+        self.socket.connect((hostname, port))
 
     def disconnect(self) -> None:
         """Closes the connection with the gripper."""

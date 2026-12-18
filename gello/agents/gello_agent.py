@@ -1,8 +1,6 @@
 import os
-import rclpy
-from sensor_msgs.msg import JointState
 from dataclasses import dataclass
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -278,12 +276,18 @@ class GelloAgent(Agent):
         self.hold_state_saved = False
 
         # Create a publisher for the GELLO's joint state
+        self.node = None
         self.joint_pub = None
+        self._ros_joint_state_cls: Any = None
         self._last_torque_mode = None
         if publish_joint_state:
+            import rclpy
+            from sensor_msgs.msg import JointState
+
             if not rclpy.ok():
                 rclpy.init()
             self.node = rclpy.create_node("gello_agent_node")
+            self._ros_joint_state_cls = JointState
             self.joint_pub = self.node.create_publisher(
                 JointState, "gello/joint_states", 10
             )
@@ -306,8 +310,11 @@ class GelloAgent(Agent):
     ) -> np.ndarray:
         joint_state = self._robot.get_joint_state()  # Get GELLO joint state
         gripper_state = joint_state[-1]  # Get gripper closedness as a proportion [0,1]
-        joint_msg = JointState()
-        joint_msg.position = [float(v) for v in joint_state]
+        if self.joint_pub is not None and self._ros_joint_state_cls is not None:
+            joint_msg = self._ros_joint_state_cls()
+            joint_msg.position = [float(v) for v in joint_state]
+        else:
+            joint_msg = None
         if self.joint_pub:
             self.joint_pub.publish(joint_msg)
         try:

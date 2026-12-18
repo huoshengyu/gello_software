@@ -1,4 +1,4 @@
-from typing import Dict
+from typing import Dict, Optional
 import time
 
 import numpy as np
@@ -15,6 +15,10 @@ class URRobot(Robot):
         no_gripper: bool = False,
         gripper_type: str = "onrobot",
         max_connect_retries: int = 10,
+        onrobot_ip: str = "192.168.1.1",
+        onrobot_port: int = 502,
+        robotiq_port: int = 63352,
+        robotiq_force: int = 50,
     ):
         import rtde_control
         import rtde_receive
@@ -44,14 +48,12 @@ class URRobot(Robot):
                 from gello.robots.robotiq_gripper import RobotiqGripper
 
                 self.gripper = RobotiqGripper()
-                self.gripper.connect(hostname=robot_ip, port=63352)
+                self.gripper.connect(hostname=robot_ip, port=robotiq_port)
                 self.gripper.activate()
                 print("gripper connected")
             elif gripper_type == "onrobot":
                 from gello.robots.onrobot_gripper_tcp import OnRobotGripper
 
-                onrobot_ip = "192.168.1.1"
-                onrobot_port = 502
                 self.gripper = OnRobotGripper()
                 self.gripper.connect(hostname=onrobot_ip, port=onrobot_port)
                 self.gripper.activate()
@@ -62,7 +64,9 @@ class URRobot(Robot):
         self._free_drive = False
         self._use_gripper = not no_gripper
         self._gripper_type = gripper_type
+        self._robotiq_force = int(np.clip(robotiq_force, 1, 255))
         self._last_gripper_pos = 0.0
+        self._last_gripper_cmd: Optional[float] = None
 
         # Joint command parameters
         self.velocity = 0.25
@@ -127,9 +131,13 @@ class URRobot(Robot):
             self.gain,
         )
         if self._use_gripper and self.gripper is not None:
-            gripper_current_pos = self._last_gripper_pos
             gripper_target_pos = float(np.clip(joint_state[-1], 0.0, 1.0))
-            gripper_delta_pos = gripper_target_pos - gripper_current_pos
+            prev_cmd = (
+                self._last_gripper_cmd
+                if self._last_gripper_cmd is not None
+                else self._last_gripper_pos
+            )
+            gripper_delta_pos = gripper_target_pos - prev_cmd
             if abs(gripper_delta_pos) > 1e-3:
                 gripper_delta_factor = np.sin(
                     np.clip(abs(gripper_delta_pos * 1.1) - 0.10, 0, 1) * np.pi / 2
@@ -152,10 +160,11 @@ class URRobot(Robot):
                     gripper_command_speed = int(
                         round(min(0.9, gripper_delta_factor) * 255)
                     )
-                    gripper_command_force = 1
+                    gripper_command_force = self._robotiq_force
                 self.gripper.move(
                     gripper_command_pos, gripper_command_speed, gripper_command_force
                 )
+                self._last_gripper_cmd = gripper_target_pos
                 self._last_gripper_pos = gripper_target_pos
         self.robot.waitPeriod(t_start)
 
